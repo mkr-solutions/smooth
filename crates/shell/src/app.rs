@@ -493,7 +493,7 @@ impl App {
         }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
-        let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
+        let playing = self.st.visible_track().is_some_and(|t| t.playing);
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;

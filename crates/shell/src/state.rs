@@ -580,8 +580,13 @@ impl State {
             own
         }
     }
+    /// What is playing, unless music is switched off. The track itself is kept, so that switching it on shows it at once.
+    pub fn visible_track(&self) -> Option<&os::media::Track> {
+        self.track.as_ref().filter(|_| self.cfg.home.media)
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
+        let track = self.visible_track();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
@@ -595,13 +600,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if track.is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
@@ -625,8 +630,11 @@ impl State {
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
-    /// The first event starting within the hour, own ones included.
+    /// The first event starting within the hour, own ones included. None if the calendar is switched off.
     fn next_event(&self) -> Option<(i64, &str)> {
+        if !self.cfg.home.calendar {
+            return None;
+        }
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
         // Without a time they are kept at midnight.
         let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
@@ -677,6 +685,37 @@ mod tests {
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
     }
     #[test]
+    fn music_that_is_switched_off_stays_out_of_the_pill() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let track = |playing| os::media::Track {
+            app: "Player".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            cover: None,
+            playing,
+            position: 0.0,
+            duration: 90.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        };
+        for playing in [true, false] {
+            st.track = Some(track(playing));
+            st.cfg.home.media = true;
+            assert_eq!(st.pill(), Pill::Media);
+            st.cfg.home.media = false;
+            assert_eq!(st.pill(), Pill::Idle);
+        }
+        // What the song was hiding comes out.
+        st.track = Some(track(true));
+        st.events = vec![Event { title: "Call".into(), place: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
+        assert_eq!(st.pill(), Pill::Next(st.now + 600, "Call".into()));
+        st.cfg.home.media = true;
+        assert_eq!(st.pill(), Pill::Media);
+    }
+    #[test]
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
         let d = Date::new(2026, 12, 24);
@@ -697,6 +736,10 @@ mod tests {
         assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
         st.events = vec![Event { title: "Call".into(), place: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false }];
         assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into()));
+        // Who has switched the calendar off does not want it in the pill either.
+        st.cfg.home.calendar = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.cfg.home.calendar = true;
         // One without a time is kept at midnight, and does not start then.
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
