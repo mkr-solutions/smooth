@@ -33,7 +33,8 @@ Each monitor has a pair of windows covering all of it:
 - the **input** window is invisible and has a region cut to the islands and panels, so clicks elsewhere reach whatever is below.
 
 One pair per screen, however many islands there are, is what makes a pill able to grow into a panel without any window being
-resized. With *Floating panels* enabled, the same pair draws the panel separately and leaves the islands in place.
+resized. With *Floating panels* enabled, the same pair draws the panel separately and leaves the islands in place. The panels of an island
+that is hidden open that way too, so Start and quick settings are always there.
 Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
@@ -174,6 +175,8 @@ reaches it), whether the pointer called it back, whether something of it is open
 
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.
+- A pill that was switched off comes into the row only for a notification, a code, a screenshot or the volume, and leaves again.
+- The settings stay open while other windows are used, unless one of them goes full screen on that monitor. Every other panel closes.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
 - The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.

@@ -2,7 +2,7 @@
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
-use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{floats, in_the_middle, stays, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -475,7 +475,7 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(|i| measured(i) && self.st.cfg.bar.shows(*i));
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -545,7 +545,7 @@ impl App {
                     _ => None,
                 };
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
-                let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
+                let disk_bar = bar && self.st.cfg.bar.shows(Island::Disk);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
@@ -655,7 +655,7 @@ impl App {
             }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+                self.after(Tick::Limits, if self.st.cfg.bar.shows(Island::Ai) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -717,7 +717,9 @@ impl App {
                 }
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
-                if !on && !self.soft && here(&self.shown.panel) && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
+                // The settings stay, but not on top of a video or a game.
+                let settled = self.shown.panel.as_ref().is_some_and(|p| stays(&p.what) && !self.covered.contains(&p.monitor));
+                if !on && !self.soft && !settled && here(&self.shown.panel) && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
                 } else if !on && here(&self.shown.menu) {
                     self.close_menu();
@@ -1445,10 +1447,14 @@ impl App {
             }
             self.dirty |= topic::CLOCK;
         }
+        // Settings that were left open are in the way of what is full screen now.
+        if !self.active && self.shown.panel.as_ref().is_some_and(|p| stays(&p.what) && covered.contains(&p.monitor)) {
+            self.close(false);
+        }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
+            let busy = self.panel().is_some_and(|w| self.active || !stays(w)) || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
             } else {
@@ -1580,21 +1586,24 @@ impl App {
             Some(p) => p.monitor,
             None => self.here(),
         });
+        let floats = floats(&self.st, &what);
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
+            What::Start if floats => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+            // The first that is there: any but the apps can be hidden.
+            let mut places = [island, Island::Pill, Island::Apps].into_iter();
+            if !floats {
+                return places.find_map(|i| s.island(i));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let bar = places.find_map(|i| s.surface(Slot::Bar(i)))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -1689,6 +1698,14 @@ impl App {
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
+    /// Something else is wanted now. What is open closes, except for the settings.
+    pub fn make_way(&mut self) {
+        if self.panel().is_some_and(stays) {
+            self.close_menu();
+        } else {
+            self.close(false);
+        }
+    }
     pub fn close(&mut self, back: bool) {
         self.clear_tray_menu();
         self.close_menu();
@@ -1706,6 +1723,13 @@ impl App {
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
+        if stays(&p.what) {
+            // Other windows may have been used since they were opened.
+            let last = self.st.active;
+            if self.st.wins.iter().any(|w| w.hwnd == last && !w.minimized) {
+                self.before = last;
+            }
+        }
         let mine = wins::foreground();
         if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
             // The window that was in front may be the one that was just closed.
@@ -2097,7 +2121,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+        if (was.bar.shows(Island::Disk) != now.bar.shows(Island::Disk) || was.bar.disk != now.bar.disk) && now.bar.shows(Island::Disk) {
             self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {

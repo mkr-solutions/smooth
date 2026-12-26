@@ -110,9 +110,13 @@ pub enum Island {
 impl Island {
     pub const ALL: &'static [Island] =
         &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray];
-    /// The pill and the apps are the bar itself; the rest can be switched off.
+    /// The last to go when the screen is too narrow for all of them.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
+    }
+    /// Start and the open windows must stay within reach. Tray icons are there only if some were pinned.
+    pub fn can_hide(self) -> bool {
+        !matches!(self, Island::Apps | Island::Tray)
     }
 }
 
@@ -171,6 +175,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// Those of them that are not shown. They keep their place for when they come back.
+    pub hidden: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -195,6 +201,17 @@ pub struct Bar {
 }
 
 impl Bar {
+    pub fn shows(&self, i: Island) -> bool {
+        self.order.contains(&i) && !self.hidden.contains(&i)
+    }
+    pub fn show(&mut self, i: Island, on: bool) {
+        self.hidden.retain(|x| *x != i);
+        if on && !self.order.contains(&i) {
+            self.order.push(i);
+        } else if !on && i.can_hide() && self.order.contains(&i) {
+            self.hidden.push(i);
+        }
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -325,6 +342,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            hidden: vec![],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -431,6 +449,8 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        seen.clear();
+        self.bar.hidden.retain(|i| i.can_hide() && seen.insert(*i));
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -493,6 +513,28 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn a_hidden_island_comes_back_where_it_was() {
+        let mut c = Config::parse("[bar]\norder = [\"cpu\", \"pill\", \"status\", \"apps\"]");
+        let order = c.bar.order.clone();
+        for i in [Island::Pill, Island::Status, Island::Cpu] {
+            c.bar.show(i, false);
+            assert!(!c.bar.shows(i));
+        }
+        assert_eq!(c.bar.order, order);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        for i in [Island::Pill, Island::Status, Island::Cpu] {
+            c.bar.show(i, true);
+        }
+        assert_eq!((c.bar.order.clone(), c.bar.hidden.len()), (order, 0));
+        // One that was never there goes to the end.
+        c.bar.show(Island::Github, true);
+        assert_eq!(c.bar.order.last(), Some(&Island::Github));
+        // Without the apps nobody would get to Start, or back to the settings.
+        c.bar.show(Island::Apps, false);
+        assert!(c.bar.shows(Island::Apps));
+        assert!(Config::parse("[bar]\nhidden = [\"apps\", \"cpu\", \"cpu\"]").bar.shows(Island::Apps));
     }
     #[test]
     fn one_bad_value_costs_one_value() {

@@ -65,6 +65,8 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// The same, with a way to hide the island that was clicked.
+    Island(Island),
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -612,6 +614,10 @@ impl State {
             Pill::Idle
         }
     }
+    /// Whether an island is on the bar right now. A hidden pill comes out for as long as it has something to say.
+    pub fn on_bar(&self, i: Island) -> bool {
+        self.cfg.bar.shows(i) || i == Island::Pill && matches!(self.pill(), Pill::Volume | Pill::Toast | Pill::Code | Pill::Shot)
+    }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
@@ -714,6 +720,21 @@ mod tests {
         assert_eq!(st.pill(), Pill::Next(st.now + 600, "Call".into()));
         st.cfg.home.media = true;
         assert_eq!(st.pill(), Pill::Media);
+    }
+    #[test]
+    fn a_hidden_pill_comes_out_only_with_news() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        assert!(st.on_bar(Island::Pill));
+        st.cfg.bar.show(Island::Pill, false);
+        st.events = vec![Event { title: "Call".into(), place: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
+        assert!(!st.on_bar(Island::Pill));
+        st.volume_until = Some(Instant::now() + std::time::Duration::from_secs(60));
+        assert!(st.on_bar(Island::Pill));
+        st.volume_until = None;
+        assert!(!st.on_bar(Island::Pill));
+        // No other island has anything to say.
+        st.cfg.bar.show(Island::Status, false);
+        assert!(!st.on_bar(Island::Status));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

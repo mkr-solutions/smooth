@@ -44,13 +44,18 @@ pub struct Cargo {
     pub to: Option<Landing>,
 }
 
-/// Which island a panel grows out of, if it does.
+/// Which island a panel grows out of, if it does. What belongs to a hidden island floats, also while the pill is out
+/// with some news: it would lose the ground under it a moment later.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
-        None
-    } else {
-        panel_owner(w)
-    }
+    panel_owner(w).filter(|i| !st.cfg.bar.floating_panels && st.cfg.bar.shows(*i))
+}
+/// Whether a panel that would grow out of an island opens beside the bar instead.
+pub fn floats(st: &State, w: &What) -> bool {
+    panel_owner(w).is_some() && grows_from(st, w).is_none()
+}
+/// The settings are there until they are closed. Everything else leaves when another window is used.
+pub fn stays(w: &What) -> bool {
+    matches!(w, What::Settings(_))
 }
 
 /// The island that normally expands, even when the panel is set to float.
@@ -414,7 +419,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if floats(st, w) => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -990,6 +995,22 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
+    }
+    #[test]
+    fn panels_of_a_hidden_island_float() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let mut st = State::new(Default::default(), look);
+        let quick = What::Quick(Quick::Main);
+        assert!(!floats(&st, &What::Start) && !floats(&st, &quick));
+        st.cfg.bar.show(Island::Pill, false);
+        assert!(floats(&st, &What::Start) && floats(&st, &What::Clips) && !floats(&st, &quick));
+        // A pill that is out for a moment is nothing to grow from.
+        st.volume_until = Some(Instant::now() + Duration::from_secs(60));
+        assert!(st.on_bar(Island::Pill) && floats(&st, &What::Start));
+        st.cfg.bar.show(Island::Status, false);
+        assert!(floats(&st, &quick));
+        // These never grew out of anything.
+        assert!(!floats(&st, &What::Switcher) && !floats(&st, &What::Widget(Island::Cpu)));
     }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {

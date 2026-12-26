@@ -18,7 +18,7 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    let mut items: Vec<_> = order.iter().filter(|i| st.on_bar(**i)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -199,6 +199,20 @@ mod tests {
             }
             let (first, last) = (v[0].1, v[v.len() - 1].1);
             assert!(first.x >= MARGIN && (first.x - (w - last.right())).abs() <= 1.0, "{first:?} {last:?} on {w}");
+        }
+    }
+    #[test]
+    fn hidden_islands_leave_the_rest_in_the_middle() {
+        let sh = shared();
+        for hidden in [vec![Island::Pill], vec![Island::Status], vec![Island::Pill, Island::Status, Island::Ai]] {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            for i in &hidden {
+                st.cfg.bar.show(*i, false);
+            }
+            let v = islands(&st, &sh, &mut ctx, None);
+            assert!(v.iter().any(|i| i.0 == Island::Apps) && !v.iter().any(|i| hidden.contains(&i.0)), "{v:?}");
+            let (first, last) = (v[0].1, v[v.len() - 1].1);
+            assert!((first.x - (1920.0 - last.right())).abs() <= 1.0, "{first:?} {last:?}");
         }
     }
     #[test]
