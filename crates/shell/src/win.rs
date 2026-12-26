@@ -405,6 +405,13 @@ pub fn cursor_confined() -> bool {
         GetClipCursor(&mut r).is_ok() && (r.right - r.left < GetSystemMetrics(SM_CXVIRTUALSCREEN) || r.bottom - r.top < GetSystemMetrics(SM_CYVIRTUALSCREEN))
     }
 }
+/// A program has hidden the pointer: a game, or a player after a while.
+pub fn cursor_hidden() -> bool {
+    unsafe {
+        let mut i = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+        GetCursorInfo(&mut i).is_ok() && i.flags.0 & CURSOR_SHOWING.0 == 0
+    }
+}
 pub fn release_cursor() {
     unsafe {
         let _ = ClipCursor(None);

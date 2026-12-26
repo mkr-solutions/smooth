@@ -2,7 +2,7 @@
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
-use crate::overlay::{floats, in_the_middle, stays, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{floats, in_the_middle, stays, Beckon, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -96,6 +96,8 @@ struct TrayMenu {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long the bar waits over something full screen for a pointer that does not move.
+const PATIENT: Duration = Duration::from_secs(3);
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
 
@@ -200,6 +202,12 @@ pub struct App {
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
+    /// Those of the covered ones whose edge is not for us.
+    sealed: Vec<isize>,
+    /// Where the pointer was last seen over something full screen, and since when.
+    still: ((i32, i32), Instant),
+    /// It was left there, and the bar went away from under it. It has to move to call the bar again.
+    parked: Option<(i32, i32)>,
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
@@ -310,6 +318,9 @@ impl App {
             active: false,
             tray_menu: None,
             covered: vec![],
+            sealed: vec![],
+            still: ((0, 0), Instant::now()),
+            parked: None,
             reached: vec![],
             revealed: None,
             game: false,
@@ -620,8 +631,9 @@ impl App {
                 }
             }
             Tick::Reveal => {
-                if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
+                if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && self.at_edge(s) && self.beckon(s).calls().is_some()) {
                     self.revealed = Some(s.m.id);
+                    self.still = (self.pointer(), Instant::now());
                     self.look_around();
                 }
             }
@@ -1456,6 +1468,7 @@ impl App {
         // Start takes focus from the game. Keep checking the window it will return to.
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
+        let mut sealed: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
@@ -1464,15 +1477,17 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            let over: Vec<isize> = [Some(front), top].into_iter().flatten().filter(|h| wins::fullscreen(*h) == Some(s.m.id)).collect();
+            if !over.is_empty() {
                 covered.push(s.m.id);
+                // What cannot be named may be a game that nobody has heard of yet.
+                let game = |h: &isize| self.is_game(*h) != Some(false);
+                if !self.st.cfg.bar.over_full_screen || wins::game_running() || over.iter().any(game) {
+                    sealed.push(s.m.id);
+                }
             }
         }
-        let front_is_game = !covered.is_empty() && {
-            let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
-        };
+        let front_is_game = !covered.is_empty() && (wins::fullscreen(front).is_some() && self.is_game(front) == Some(true) || wins::game_running());
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
         let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
         if game != self.game {
@@ -1490,27 +1505,47 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            // Over a film it does not wait for a pointer that was only put there.
+            let at = self.pointer();
+            if self.still.0 != at || !covered.contains(&m) {
+                self.still = (at, Instant::now());
+            }
+            let left = self.still.1.elapsed() > PATIENT;
+            if left && self.soft {
+                self.close(false);
+            }
+            let near = !left && !sealed.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
             let busy = self.panel().is_some_and(|w| self.active || !stays(w)) || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
+                self.parked = left.then_some(at);
             } else {
                 self.after(Tick::Look, 400);
             }
         }
-        self.covered = covered;
+        (self.covered, self.sealed) = (covered, sealed);
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
         }
         self.aside();
     }
+    /// Whether a window belongs to a game. `None` if nobody can say whose it is.
+    fn is_game(&self, h: isize) -> Option<bool> {
+        let exe = self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.exe.to_lowercase()).filter(|e| !e.is_empty())?;
+        Some(exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe))
+    }
+    /// Something is full screen there. A game may have left the screen for a moment, and then it is all of them.
+    fn is_full(&self, id: isize) -> bool {
+        self.covered.contains(&id) || self.game && self.covered.is_empty()
+    }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
-            let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
-            self.screens[n].keep_off(&self.st, full);
+            let full = self.is_full(id);
+            let sealed = self.beckon(&self.screens[n]).sealed;
+            self.screens[n].keep_off(&self.st, sealed);
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
@@ -1569,6 +1604,12 @@ impl App {
     fn along(&self, s: &Overlay) -> Option<f32> {
         let (x, y) = self.pointer();
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
+    }
+    /// What it means when the pointer is at the edge of this screen.
+    pub fn beckon(&self, s: &Overlay) -> Beckon {
+        let full = self.is_full(s.m.id);
+        let captive = || !self.run.hands_off && (win::cursor_hidden() || win::cursor_confined()) || self.parked == Some(self.pointer());
+        Beckon { full, sealed: full && (self.sealed.contains(&s.m.id) || self.covered.is_empty()), captive: full && captive(), at_bar: full && self.along(s).is_some_and(|x| s.spans(x)) }
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))

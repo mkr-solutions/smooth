@@ -93,6 +93,9 @@ If the bar is at the top, panels open below it. Turn the switch off to let the i
 Every island except the apps can be hidden under *Settings → Bar → Islands*, and comes back to the place it had. A hidden pill still
 comes out for notifications, codes, screenshots and the volume. The settings stay open until you close them, so you can try things out meanwhile.
 
+Over a film or another full-screen app, rest the pointer at the edge of the screen for a moment and the bar comes out. Games keep the
+edge to themselves. *Settings → Bar → Come out over full-screen apps* turns this off.
+
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
 whether each shows all open apps or only those with a window on that screen.
 

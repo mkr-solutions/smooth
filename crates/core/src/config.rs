@@ -191,6 +191,8 @@ pub struct Bar {
     pub order: Vec<Island>,
     /// Those of them that are not shown. They keep their place for when they come back.
     pub hidden: Vec<Island>,
+    /// The pointer can call the bar over what is full screen, except for games.
+    pub over_full_screen: bool,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -359,6 +361,7 @@ impl Default for Bar {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             hidden: vec![],
+            over_full_screen: true,
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,

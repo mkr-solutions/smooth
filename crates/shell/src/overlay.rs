@@ -112,6 +112,31 @@ impl Side {
     }
 }
 
+/// The pointer touches the edge of a screen whose bar is away.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Beckon {
+    /// Something is full screen there.
+    pub full: bool,
+    /// That is a game, or nobody knows what it is, or the settings leave the edge to it.
+    pub sealed: bool,
+    /// The pointer cannot be seen, or is not free to go everywhere: whoever moves it means something else.
+    pub captive: bool,
+    /// It is where the islands would be, and not in a corner it was only thrown into.
+    pub at_bar: bool,
+}
+impl Beckon {
+    /// How long it has to stay to call the bar, in milliseconds. `None`: it does not call it.
+    pub fn calls(self) -> Option<u64> {
+        match self {
+            _ if self.sealed => None,
+            _ if !self.full => Some(30),
+            // Long enough for a pointer that is only on its way to the buttons of a video.
+            _ if self.at_bar && !self.captive => Some(350),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct Shown {
     pub panel: Option<Panel>,
@@ -790,6 +815,11 @@ impl Overlay {
             self.mask(st);
         }
     }
+    /// Whether the islands are, or would be, at `x` along the bar. The button in the corner does not count.
+    pub fn spans(&self, x: f32) -> bool {
+        let row = || self.bar.iter().filter(|b| b.0 != Island::ShowDesktop).map(|b| b.1.rect);
+        row().any(|r| r.x <= x) && row().any(|r| r.right() >= x)
+    }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
         let time = motion.bloom();
@@ -1018,6 +1048,17 @@ mod tests {
         assert!(floats(&st, &quick));
         // These never grew out of anything.
         assert!(!floats(&st, &What::Switcher) && !floats(&st, &What::Widget(Island::Cpu)));
+    }
+    #[test]
+    fn over_full_screen_the_edge_wants_to_be_meant() {
+        // Hidden by the settings or by a window: at once, anywhere.
+        assert_eq!(Beckon::default().calls(), Some(30));
+        assert_eq!(Beckon { captive: true, ..Default::default() }.calls(), Some(30));
+        let film = Beckon { full: true, at_bar: true, ..Default::default() };
+        assert!(film.calls().is_some_and(|ms| ms > 200));
+        assert_eq!(Beckon { at_bar: false, ..film }.calls(), None);
+        assert_eq!(Beckon { captive: true, ..film }.calls(), None);
+        assert_eq!(Beckon { sealed: true, ..film }.calls(), None);
     }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {

@@ -185,8 +185,11 @@ reaches it), whether the pointer called it back, whether something of it is open
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
 - The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.
-- What is full screen has the edge to itself, without the thread. A video has buttons down there, and in many games the pointer wanders about
-  unseen while the mouse turns the view.
+- Over what is full screen the bar has to be meant (`Beckon` in `shell/overlay.rs`): the pointer rests for a third of a second at the edge, where
+  the islands would be. A video has buttons down there. It leaves with the pointer, or after three seconds without a move, since a pointer
+  is often put down there to be out of the way.
+- A game has the edge to itself, without the thread, for in many of them the pointer wanders about unseen while the mouse turns the view. So has
+  a program whose name Windows does not tell. A pointer that is hidden or locked in does not call the bar either.
 - The space between an island and the edge belongs to the island. The pointer that called the bar is right there, so it already points at something,
   and the edge is easy to hit.
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
