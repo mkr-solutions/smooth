@@ -56,6 +56,8 @@ pub enum Tick {
     Land,
     /// What is being dragged hangs straight again.
     Level,
+    /// An app has been held over another one for a while.
+    Onto,
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
@@ -186,6 +188,8 @@ pub struct App {
     /// Parts of a wheel step not used yet.
     pub turned: i32,
     pub grab: crate::input::Grab,
+    /// The app button that a dragged one is near the middle of.
+    pub over: Option<String>,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
@@ -309,6 +313,7 @@ impl App {
             key_used: false,
             turned: 0,
             grab: crate::input::Grab::None,
+            over: None,
             focus_tray: false,
             focus: None,
             focus_name: String::new(),
@@ -606,6 +611,7 @@ impl App {
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
+            Tick::Onto => self.held_over(),
             Tick::Windows => {
                 self.windows();
                 self.look_around();
@@ -882,6 +888,9 @@ impl App {
     }
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
+        // One in a folder has no icon of its own on the bar.
+        let key = self.st.cfg.bar.folder_of(id).map(|f| smooth_core::tasks::folder_key(f.id));
+        let id = key.as_deref().unwrap_or(id);
         for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
             let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
         }
@@ -1068,6 +1077,7 @@ impl App {
                 st.icons.borrow_mut().remove(&id);
                 let start = st.cfg.bar.start_pins.clone().filter(|v| v.contains(&id));
                 let bar = Some(st.pins().to_vec()).filter(|v| v.contains(&id));
+                self.set(|c| c.bar.take_out(&id));
                 if start.is_some() || bar.is_some() {
                     let without = |v: Vec<String>| v.into_iter().filter(|p| *p != id).collect::<Vec<_>>();
                     let (start, bar) = (start.map(without), bar.map(without));
@@ -1404,7 +1414,9 @@ impl App {
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
         st.taskbar_pins = mend(&st.taskbar_pins);
-        self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
+        let mut folders = st.cfg.bar.app_folders.clone();
+        folders.iter_mut().for_each(|f| f.apps = mend(&f.apps));
+        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.app_folders) = (bar, start, folders));
     }
 
     /// Read the list of windows and match them with apps.
@@ -1435,6 +1447,7 @@ impl App {
             self.pins_were.clone_from(&pins);
         }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
+        smooth_core::tasks::gather(&mut st.order, &st.cfg.bar.app_folders);
         for id in owner.values() {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
@@ -1454,6 +1467,12 @@ impl App {
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
             self.close(!self.soft);
+        }
+        // Nor when a folder is empty. One that is being emptied by hand stays until that is done.
+        if let (Some(What::Folder(f)), false) = (self.panel(), self.grab.moves_app()) {
+            if self.shown.panel.as_ref().is_some_and(|p| self.st.apps_in(*f, p.monitor).is_empty()) {
+                self.close(!self.soft);
+            }
         }
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -1679,13 +1698,16 @@ impl App {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if floats => Island::Apps,
-            What::Windows(_) => Island::Apps,
+            What::Windows(_) | What::Folder(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             // The first that is there: any but the apps can be hidden.
             let mut places = [island, Island::Pill, Island::Apps].into_iter();
+            if let What::Folder(f) = &what {
+                return s.folder_place(&self.st, *f).or_else(|| s.island(island));
+            }
             if !floats {
                 return places.find_map(|i| s.island(i));
             }
@@ -1784,6 +1806,10 @@ impl App {
             What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
+            }
+            What::Folder(id) => {
+                let name = self.st.cfg.bar.app_folder(*id).map_or("", |f| f.name.as_str());
+                self.st.drafts.insert(Field::Folder(*id), TextBox::new(name));
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
@@ -2229,7 +2255,7 @@ impl App {
             self.st.github.clear();
             self.later(Tick::Github, 0);
         }
-        if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
+        if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps || was.bar.app_folders != now.bar.app_folders {
             self.windows();
         }
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {

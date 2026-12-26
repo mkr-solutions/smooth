@@ -56,6 +56,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
             v.push(if st.cfg.bar.icons.contains_key(id) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())) });
             v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
+            v.push(match st.cfg.bar.folder_of(id) {
+                Some(_) => i(g::UP, tr("Take out of the folder"), Act::TakeOut(id.clone())),
+                None if st.cfg.bar.app_folders.is_empty() => i(g::FOLDER, tr("New folder"), Act::PutIn(id.clone(), None)),
+                None => i(g::FOLDER, tr("Put in a folder"), Act::Open(What::Menu(Menu::Into(id.clone())))),
+            });
             if open {
                 v.push(None);
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
@@ -64,6 +69,14 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                     v.push(bad(g::STOP, tr("End task"), Act::EndTask(id.clone())));
                 }
             }
+            v
+        }
+        Menu::Folder(id) => {
+            vec![i(g::APPS, tr("Open"), Act::Open(What::Folder(*id))), i(g::EDIT, tr("Rename"), Act::RenameFolder(*id)), None, i(g::UP, tr("Take all apps out"), Act::Ungroup(*id))]
+        }
+        Menu::Into(app) => {
+            let mut v: Vec<_> = st.cfg.bar.app_folders.iter().map(|f| i(g::FOLDER, &st.folder_name(f.id), Act::PutIn(app.clone(), Some(f.id)))).collect();
+            v.extend([None, i(g::ADD, tr("New folder"), Act::PutIn(app.clone(), None))]);
             v
         }
         Menu::StartApp(id) => {

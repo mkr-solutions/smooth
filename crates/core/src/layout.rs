@@ -69,17 +69,19 @@ pub fn fit_apps(count: usize, slot: f32, pad: f32, room: f32) -> usize {
     }
 }
 
-/// Where a dragged thing belongs, given the centres of all things in order (its own included).
-/// A neighbour gives way only once the pointer passes its centre.
-pub fn drop_index(centres: &[f32], from: usize, x: f32) -> usize {
+/// Where a dragged thing belongs, given the centres of all things in order (its own included), and the one it is
+/// held over, if it is. A neighbour gives way only once the pointer is `over` beyond its centre: around it, the
+/// two could be meant to come together.
+pub fn drop_index(centres: &[f32], from: usize, x: f32, over: f32) -> (usize, Option<usize>) {
     let mut i = from;
-    while i + 1 < centres.len() && x > centres[i + 1] {
+    while i + 1 < centres.len() && x > centres[i + 1] + over {
         i += 1;
     }
-    while i > 0 && x < centres[i - 1] {
+    while i > 0 && x < centres[i - 1] - over {
         i -= 1;
     }
-    i
+    let onto = centres.iter().position(|c| (x - c).abs() <= over).filter(|n| i == from && *n != from && over > 0.0);
+    (i, onto)
 }
 
 pub fn move_item<T>(v: &mut Vec<T>, from: usize, to: usize) {
@@ -181,10 +183,16 @@ mod tests {
     #[test]
     fn neighbours_wait_for_the_pointer() {
         let c = [20.0, 60.0, 100.0, 140.0];
-        assert_eq!(drop_index(&c, 1, 95.0), 1);
-        assert_eq!(drop_index(&c, 1, 101.0), 2);
-        assert_eq!(drop_index(&c, 1, 500.0), 3);
-        assert_eq!(drop_index(&c, 3, 19.0), 0);
+        assert_eq!(drop_index(&c, 1, 95.0, 0.0), (1, None));
+        assert_eq!(drop_index(&c, 1, 101.0, 0.0), (2, None));
+        assert_eq!(drop_index(&c, 1, 500.0, 0.0), (3, None));
+        assert_eq!(drop_index(&c, 3, 19.0, 0.0), (0, None));
+        // Around the middle of a neighbour it is held over that one, and beyond that it goes past.
+        for (x, what) in [(85.0, (1, None)), (91.0, (1, Some(2))), (109.0, (1, Some(2))), (111.0, (2, None)), (29.0, (1, Some(0))), (9.0, (0, None)), (62.0, (1, None))] {
+            assert_eq!(drop_index(&c, 1, x, 10.0), what, "{x}");
+        }
+        // Two places away the ones between have given way first.
+        assert_eq!(drop_index(&c, 0, 100.0, 10.0), (1, None));
         let mut v = vec![1, 2, 3, 4];
         move_item(&mut v, 0, 2);
         assert_eq!(v, [2, 3, 1, 4]);

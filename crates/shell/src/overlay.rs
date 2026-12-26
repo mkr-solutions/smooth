@@ -718,6 +718,13 @@ impl Overlay {
         let f = self.surface(s)?;
         Some((f.page.spot(p)?, f.page.place(p)?.offset(f.rect.x, f.rect.y)))
     }
+    /// Where a folder is on the bar. One that is so new that it has not been painted is where its apps are.
+    pub fn folder_place(&self, st: &State, id: u32) -> Option<Rect> {
+        let (key, f) = (smooth_core::tasks::folder_key(id), st.cfg.bar.app_folder(id)?);
+        let bar = self.surface(Slot::Bar(Island::Apps))?;
+        let of = |k: &String| *k == key || f.apps.contains(k);
+        bar.page.out.spots.iter().find(|s| s.drag.as_ref().is_some_and(of)).map(|s| s.r.offset(bar.rect.x, bar.rect.y))
+    }
     pub fn island(&self, i: Island) -> Option<Rect> {
         self.bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)
     }

@@ -13,6 +13,9 @@ use smooth_platform::wins::Win;
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
+/// One app in a grid of them, and the name above those in a folder.
+const CELL: (f32, f32) = (84.0, 86.0);
+const NAME: f32 = 46.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -26,6 +29,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
         }
+        What::Folder(id) => {
+            // Wide enough for a name.
+            let n = st.apps_in(*id, ctx.monitor).len().max(1);
+            (n.clamp(3, 5) as f32 * CELL.0 + 24.0, (n.div_ceil(5) as f32 * CELL.1 + 24.0 + NAME).min(max))
+        }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
@@ -35,12 +43,34 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
-                let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
-                (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
+                let n = st.buttons_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
+                (n.min(5) as f32 * CELL.0 + 24.0, (n.div_ceil(5) as f32 * CELL.1 + 24.0).min(max))
             }
             _ => (300.0, 200.0),
         },
         _ => (300.0, 200.0),
+    }
+}
+
+fn grid(ui: &mut Ui, tasks: &[smooth_core::tasks::Task], top: f32, movable: bool) {
+    let (st, c) = (ui.st, ui.c);
+    for (n, t) in tasks.iter().enumerate() {
+        let r = rect(12.0 + (n % 5) as f32 * CELL.0, top + (n / 5) as f32 * CELL.1, CELL.0, CELL.1).inset(2.0, 2.0);
+        let Face { name, act, menu, draw } = face(st, t);
+        let s = ui.spot(r, &name, 14.0, act);
+        s.alt = Act::Open(What::Menu(menu));
+        let icon = rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0);
+        if movable {
+            (s.drag, s.pic) = (Some(t.id.clone()), Some(t.id.clone()));
+            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: false });
+        } else {
+            draw_sprite(ui.p, &c, &draw, icon);
+        }
+        ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
+        if !t.windows.is_empty() {
+            let col = if st.alert(t) { c.warn } else { c.accent };
+            ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
+        }
     }
 }
 
@@ -58,6 +88,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let i = match w {
         What::Weather => return weather(ui, a),
         What::Windows(id) => return app_windows(ui, id),
+        What::Folder(id) => {
+            let name = rect(14.0, 12.0, ui.p.area().w - 28.0, 34.0);
+            ui.field(name, Field::Folder(*id), tr("Name of the folder"), None, 13.5);
+            return grid(ui, &st.apps_in(*id, ui.ctx.monitor), 12.0 + NAME, true);
+        }
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
                 preview(ui, w, ui.p.area(), false, None);
@@ -142,20 +177,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }
         Island::Apps => {
-            let tasks = st.tasks_on(ui.ctx.monitor);
-            let rest = &tasks[ui.ctx.apps.min(tasks.len())..];
-            for (n, t) in rest.iter().enumerate() {
-                let r = rect(12.0 + (n % 5) as f32 * 84.0, 12.0 + (n / 5) as f32 * 86.0, 84.0, 86.0).inset(2.0, 2.0);
-                let name = st.app_name(&t.id);
-                let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
-                s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-                ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
-                ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
-                if !t.windows.is_empty() {
-                    let col = if st.alert(t) { c.warn } else { c.accent };
-                    ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
-                }
-            }
+            let tasks = st.buttons_on(ui.ctx.monitor);
+            grid(ui, &tasks[ui.ctx.apps.min(tasks.len())..], 12.0, false);
         }
         _ => {}
     }

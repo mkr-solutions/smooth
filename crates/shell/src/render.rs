@@ -148,6 +148,27 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
+        "folder" | "folder-named" | "folder-bar" | "folder-onto" | "menu-folder" | "menu-into" => {
+            let apps: Vec<&str> = st.tasks[1..5].iter().map(|t| t.id.as_str()).collect();
+            let id = st.cfg.bar.new_folder(&apps);
+            let play = st.cfg.bar.new_folder(&["MSEdge", "Notes"]);
+            st.cfg.bar.app_folders[1].name = "Evening".into();
+            st.code = None;
+            match name {
+                "folder-bar" => return Some(vec![]),
+                "folder-onto" => {
+                    st.onto = Some(smooth_core::tasks::folder_key(play));
+                    return Some(vec![]);
+                }
+                "menu-folder" => What::Menu(Menu::Folder(id)),
+                "menu-into" => What::Menu(Menu::Into("Microsoft.Windows.Explorer".into())),
+                "folder-named" => {
+                    st.drafts.insert(Field::Folder(play), TextBox::new("Evening"));
+                    What::Folder(play)
+                }
+                _ => What::Folder(id),
+            }
+        }
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
             st.players.push(os::media::Player { key: 1, app: id.into(), playing: name == "media-preview", can_play_pause: true, can_prev: true, can_next: true });
@@ -537,7 +558,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.tasks = ids
         .iter()
         .enumerate()
-        .map(|(i, id)| Task { id: id.clone(), windows: if i % 2 == 0 { (0..1 + i as isize / 3).map(|k| (i * 10) as isize + k + 1).collect() } else { vec![] }, pinned: i < 5 })
+        .map(|(i, id)| Task { id: id.clone(), windows: if i % 2 == 0 { (0..1 + i as isize / 3).map(|k| (i * 10) as isize + k + 1).collect() } else { vec![] }, pinned: i < 5, ..Default::default() })
         .collect();
     for t in &st.tasks {
         for w in &t.windows {

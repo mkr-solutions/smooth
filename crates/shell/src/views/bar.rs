@@ -456,6 +456,24 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+/// What a button for apps looks like and does, wherever it is.
+pub struct Face {
+    pub name: String,
+    pub act: Act,
+    pub menu: Menu,
+    pub draw: Drawn,
+}
+pub fn face(st: &State, t: &smooth_core::tasks::Task) -> Face {
+    let picture = |id: &String| match st.icon(st.cfg.bar.icons.get(id).unwrap_or(id)) {
+        Some(b) => Drawn::Icon(b, 1.0),
+        None => Drawn::Letter(st.app_name(id)),
+    };
+    match smooth_core::tasks::folder_id(&t.id) {
+        Some(id) => Face { name: st.folder_name(id), act: Act::Toggle(What::Folder(id)), menu: Menu::Folder(id), draw: Drawn::Folder(t.apps.iter().take(4).map(picture).collect()) },
+        None => Face { name: st.app_name(&t.id), act: Act::App(t.id.clone()), menu: Menu::App(t.id.clone()), draw: picture(&t.id) },
+    }
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
@@ -467,25 +485,24 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());
     });
-    let tasks = st.tasks_on(ctx.monitor);
+    let tasks = st.buttons_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
         f.add(SLOT, |ui, r| {
-            let name = st.app_name(&t.id);
+            let Face { name, act, menu, draw } = face(st, t);
+            if st.onto.as_ref() == Some(&t.id) {
+                // Let go here, the two come together.
+                ui.p.fill(r.center(SLOT, SLOT), 13.0, c.accent.alpha(0.45));
+            }
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
-            s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
+            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, act);
+            s.alt = Act::Open(What::Menu(menu));
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
-            let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
-            let draw = match ui.st.icon(key) {
-                Some(b) => Drawn::Icon(b, 1.0),
-                None => Drawn::Letter(name),
-            };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {

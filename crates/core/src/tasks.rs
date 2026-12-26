@@ -1,4 +1,5 @@
 //! Which app buttons the bar shows, and matching windows to apps.
+use crate::config::AppFolder;
 
 /// The app that is also the desktop.
 pub const EXPLORER: &str = "Microsoft.Windows.Explorer";
@@ -8,6 +9,56 @@ pub struct Task {
     pub id: String,
     pub windows: Vec<isize>,
     pub pinned: bool,
+    /// The apps behind this button, if it is a folder.
+    pub apps: Vec<String>,
+}
+
+const FOLDER: &str = "folder:";
+/// The button of a folder goes by this name.
+pub fn folder_key(id: u32) -> String {
+    format!("{FOLDER}{id}")
+}
+pub fn folder_id(key: &str) -> Option<u32> {
+    key.strip_prefix(FOLDER)?.parse().ok()
+}
+
+/// Exchange the apps that are in a folder for one button, where the first of them was.
+pub fn fold(tasks: Vec<Task>, folders: &[AppFolder]) -> Vec<Task> {
+    let mut out: Vec<Task> = vec![];
+    for t in tasks {
+        let Some(f) = folders.iter().find(|f| f.apps.contains(&t.id)) else {
+            out.push(t);
+            continue;
+        };
+        let key = folder_key(f.id);
+        let at = out.iter().position(|o| o.id == key).unwrap_or_else(|| {
+            out.push(Task { id: key, pinned: true, ..Default::default() });
+            out.len() - 1
+        });
+        out[at].windows.extend(t.windows);
+        out[at].apps.push(t.id);
+    }
+    out
+}
+
+/// Put `moved` next to `mates` in the arrangement. Both keep their order among themselves.
+pub fn shift(order: &mut Vec<String>, moved: &[String], mates: &[String], after: bool) {
+    if moved.iter().any(|m| mates.contains(m)) || !mates.iter().any(|m| order.contains(m)) {
+        return;
+    }
+    let (block, mut rest): (Vec<_>, Vec<_>) = std::mem::take(order).into_iter().partition(|o| moved.contains(o));
+    let at = if after { rest.iter().rposition(|o| mates.contains(o)).map(|i| i + 1) } else { rest.iter().position(|o| mates.contains(o)) };
+    let at = at.unwrap_or(rest.len());
+    rest.splice(at..at, block);
+    *order = rest;
+}
+/// The apps of a folder stand together, even if one was started later than others outside of it.
+pub fn gather(order: &mut Vec<String>, folders: &[AppFolder]) {
+    for f in folders {
+        let Some(first) = order.iter().find(|o| f.apps.contains(o)).cloned() else { continue };
+        let others: Vec<_> = order.iter().filter(|o| f.apps.contains(o) && **o != first).cloned().collect();
+        shift(order, &others, &[first], true);
+    }
 }
 
 /// `order` is the user's arrangement and survives between calls; new apps go to its end.
@@ -29,7 +80,11 @@ pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, Stri
             order.push(id.clone());
         }
     }
-    order.iter().filter(|id| !hidden.contains(id)).map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id) }).collect()
+    order
+        .iter()
+        .filter(|id| !hidden.contains(id))
+        .map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id), ..Default::default() })
+        .collect()
 }
 
 /// Apps that had no window and have one now.
@@ -45,7 +100,7 @@ pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
 
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
 pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
-    let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned });
+    let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned, ..Default::default() });
     own.filter(|t| !t.windows.is_empty() || pins && t.pinned).collect()
 }
 
@@ -197,7 +252,7 @@ mod tests {
     }
     #[test]
     fn apps_that_were_opened() {
-        let t = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), pinned: false };
+        let t = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), ..Default::default() };
         let before = [t("a", &[]), t("b", &[1]), t("c", &[2])];
         let now = [t("a", &[3]), t("b", &[1, 4]), t("c", &[]), t("d", &[5]), t("e", &[])];
         assert_eq!(opened(&before, &now).map(|t| t.id.as_str()).collect::<String>(), "ad");
@@ -215,6 +270,40 @@ mod tests {
         let t = arrange(&mut o, &s(&["a", "c", "b"]), &w[..2], &[]);
         assert_eq!(ids(&t), "xacb");
         assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]))), "aby");
+    }
+    fn folder(id: u32, apps: &[&str]) -> AppFolder {
+        AppFolder { id, name: String::new(), apps: s(apps) }
+    }
+    #[test]
+    fn a_folder_stands_where_its_first_app_was() {
+        let w = [(1, "x".to_string()), (2, "b".into()), (3, "d".into())];
+        let all = arrange(&mut vec![], &s(&["a", "b", "c", "d"]), &w, &[]);
+        let folders = [folder(7, &["d", "b"]), folder(8, &["gone"])];
+        let v = fold(all.clone(), &folders);
+        assert_eq!(v.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "folder:7", "c", "x"]);
+        assert_eq!((v[1].apps.clone(), v[1].windows.clone(), v[1].pinned), (s(&["b", "d"]), vec![2, 3], true));
+        assert!(v.iter().filter(|t| t.id != "folder:7").all(|t| t.apps.is_empty()));
+        assert_eq!(fold(all.clone(), &[]), all);
+        assert_eq!([folder_id("folder:7"), folder_id("folder:x"), folder_id("a")], [Some(7), None, None]);
+    }
+    #[test]
+    fn buttons_move_with_all_that_is_in_them() {
+        let after = |moved: &[&str], mates: &[&str], after| {
+            let mut o = s(&["a", "b", "c", "d", "e"]);
+            shift(&mut o, &s(moved), &s(mates), after);
+            o.concat()
+        };
+        assert_eq!(after(&["a"], &["c"], true), "bcade");
+        assert_eq!(after(&["d", "b"], &["e"], true), "acebd");
+        assert_eq!(after(&["e"], &["b", "c"], false), "aebcd");
+        assert_eq!(after(&["a"], &["b", "c"], true), "bcade");
+        // Nothing is lost when it makes no sense.
+        assert_eq!(after(&["a"], &["a", "b"], true), "abcde");
+        assert_eq!(after(&["a"], &["x"], true), "abcde");
+        assert_eq!(after(&["x"], &["b"], true), "abcde");
+        let mut o = s(&["a", "b", "c", "d", "e"]);
+        gather(&mut o, &[folder(1, &["e", "b"]), folder(2, &["x"]), folder(3, &["c"])]);
+        assert_eq!(o.concat(), "abecd");
     }
     #[test]
     fn a_screen_with_only_its_own_windows() {

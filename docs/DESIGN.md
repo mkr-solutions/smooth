@@ -172,6 +172,18 @@ The bar reserves its strip as an ordinary app bar, so maximised windows end abov
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
+## Folders of apps
+
+A folder is a name and a list of apps in the settings (`bar.app_folders`); an app is in one at most. Where it stands on the bar, and the
+order inside it, is not kept there: both follow from the one arrangement of all apps, in which the apps of a folder are kept next to each
+other. `tasks::fold` then exchanges them for a single button, which has all their windows, so it is marked, lit and alarmed like an app.
+What goes into a folder is pinned, or it would leave the folder whenever it is closed; unpinning takes it out.
+
+A dragged app gives way to its neighbours only once it is well past their middle. Around the middle the two could be meant to come
+together, and that needs the pointer to rest there for a moment, so that an app passing by on its way along the bar groups nothing.
+The button it would go into is lit meanwhile. Letting go makes the folder and opens it with the name selected, ready to be typed over.
+A folder left with one app is none: that app comes out too.
+
 ## Hiding
 
 What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the pill, only a panel in the middle
@@ -289,7 +301,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

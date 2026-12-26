@@ -214,6 +214,18 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+    /// Several apps behind one icon.
+    pub app_folders: Vec<AppFolder>,
+}
+
+/// Where its apps are on the bar, and in which order, is up to the order of all apps.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppFolder {
+    pub id: u32,
+    /// Empty until the user gives it one.
+    pub name: String,
+    pub apps: Vec<String>,
 }
 
 impl Bar {
@@ -238,6 +250,37 @@ impl Bar {
                 self.order.insert(at, Island::Tray);
             }
         }
+    }
+}
+
+impl Bar {
+    pub fn app_folder(&self, id: u32) -> Option<&AppFolder> {
+        self.app_folders.iter().find(|f| f.id == id)
+    }
+    pub fn folder_of(&self, app: &str) -> Option<&AppFolder> {
+        self.app_folders.iter().find(|f| f.apps.iter().any(|a| a == app))
+    }
+    /// An app is in one folder at most, so it leaves the one it was in. Returns the new one.
+    pub fn new_folder(&mut self, apps: &[&str]) -> u32 {
+        apps.iter().for_each(|a| self.take_out(a));
+        let id = self.app_folders.iter().map(|f| f.id).max().unwrap_or(0) + 1;
+        self.app_folders.push(AppFolder { id, name: String::new(), apps: apps.iter().map(|a| a.to_string()).collect() });
+        id
+    }
+    pub fn put_in(&mut self, app: &str, folder: u32) {
+        if self.app_folder(folder).is_none() || self.folder_of(app).is_some_and(|f| f.id == folder) {
+            return;
+        }
+        self.take_out(app);
+        self.app_folders.iter_mut().filter(|f| f.id == folder).for_each(|f| f.apps.push(app.into()));
+    }
+    /// A folder that is left with a single app has lost its point, so that one comes out as well.
+    pub fn take_out(&mut self, app: &str) {
+        self.app_folders.retain_mut(|f| {
+            let n = f.apps.len();
+            f.apps.retain(|a| a != app);
+            f.apps.len() == n || f.apps.len() > 1
+        });
     }
 }
 
@@ -377,6 +420,7 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            app_folders: vec![],
         }
     }
 }
@@ -476,6 +520,12 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        // Written by hand, an app may be in two folders, or two folders may be the same one.
+        let (mut ids, mut apps) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+        self.bar.app_folders.retain_mut(|f| {
+            f.apps.retain(|a| apps.insert(a.clone()));
+            !f.apps.is_empty() && ids.insert(f.id)
+        });
         seen.clear();
         self.bar.hidden.retain(|i| i.can_hide() && seen.insert(*i));
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
@@ -542,6 +592,32 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn an_app_is_in_one_folder_at_most() {
+        let mut c = Config::default();
+        let b = &mut c.bar;
+        let first = b.new_folder(&["a", "b"]);
+        b.put_in("c", first);
+        b.put_in("c", first);
+        assert_eq!(b.app_folder(first).unwrap().apps, ["a", "b", "c"]);
+        let second = b.new_folder(&["d", "a"]);
+        assert_ne!(first, second);
+        assert_eq!((b.folder_of("a").unwrap().id, b.folder_of("b").unwrap().id, b.folder_of("x")), (second, first, None));
+        // To where there is nothing, it does not go.
+        b.put_in("b", 99);
+        assert_eq!(b.folder_of("b").unwrap().id, first);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        // Taking out the last but one empties it.
+        c.bar.take_out("b");
+        assert!(c.bar.app_folder(first).is_none() && c.bar.folder_of("c").is_none());
+        // One app may be alone in it, waiting for others.
+        let alone = c.bar.new_folder(&["c"]);
+        c.bar.take_out("x");
+        c.repair();
+        assert_eq!(c.bar.app_folder(alone).unwrap().apps, ["c"]);
+        let c = Config::parse("[bar]\napp_folders = [{ id = 1, apps = [\"a\", \"b\"] }, { id = 1, apps = [\"c\"] }, { id = 2, apps = [\"a\"] }]");
+        assert_eq!(c.bar.app_folders.iter().map(|f| f.apps.len()).collect::<Vec<_>>(), [2]);
     }
     #[test]
     fn a_hidden_island_comes_back_where_it_was() {

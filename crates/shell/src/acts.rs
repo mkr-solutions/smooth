@@ -56,7 +56,7 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps) | What::Folder(_))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -77,7 +77,11 @@ impl App {
             Act::Unpin(id) => {
                 let mut v = self.st.pins().to_vec();
                 v.retain(|p| *p != id);
-                self.set(|c| c.bar.pins = Some(v));
+                self.set(|c| {
+                    c.bar.pins = Some(v);
+                    // What is in a folder is there for good.
+                    c.bar.take_out(&id);
+                });
             }
             Act::StartPin(id, on) => {
                 let mut v = crate::views::start::pinned(&self.st);
@@ -98,6 +102,18 @@ impl App {
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::PutIn(id, folder) => {
+                let new = self.put_in(&id, folder, None);
+                if folder.is_none() {
+                    self.unfold(new, at.monitor);
+                }
+            }
+            Act::TakeOut(id) => self.take_app_out(&id),
+            Act::RenameFolder(id) => self.unfold(id, at.monitor),
+            Act::Ungroup(id) => {
+                self.set(|c| c.bar.app_folders.retain(|f| f.id != id));
+                self.keep_order();
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
@@ -430,6 +446,41 @@ impl App {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
+    /// Put an app in a folder, or in a new one, together with `mate` if there is one. Returns the folder.
+    pub fn put_in(&mut self, app: &str, folder: Option<u32>, mate: Option<&str>) -> u32 {
+        let new: Vec<String> = mate.into_iter().chain([app]).map(str::to_string).collect();
+        let mates = match folder.and_then(|f| self.st.cfg.bar.app_folder(f)) {
+            Some(f) => f.apps.clone(),
+            None => new[..new.len() - 1].to_vec(),
+        };
+        smooth_core::tasks::shift(&mut self.st.order, &new[new.len() - 1..], &mates, true);
+        // An app that is only open would leave the folder when it is closed.
+        let pins = self.st.order.iter().filter(|o| self.st.pins().contains(o) || new.contains(o)).cloned().collect();
+        let mut id = folder.unwrap_or(0);
+        self.set(|c| {
+            c.bar.pins = Some(pins);
+            match folder {
+                Some(f) => c.bar.put_in(app, f),
+                None => id = c.bar.new_folder(&new.iter().map(String::as_str).collect::<Vec<_>>()),
+            }
+        });
+        id
+    }
+    /// It goes next to the folder.
+    pub fn take_app_out(&mut self, app: &str) {
+        let mates = self.st.cfg.bar.folder_of(app).map_or(vec![], |f| f.apps.iter().filter(|a| *a != app).cloned().collect());
+        smooth_core::tasks::shift(&mut self.st.order, &[app.to_string()], &mates, true);
+        self.set(|c| c.bar.take_out(app));
+        self.keep_order();
+    }
+    /// Open a folder to give it a name.
+    pub fn unfold(&mut self, id: u32, monitor: isize) {
+        self.open(What::Folder(id), Some(monitor), None);
+        self.set_field(Some(Field::Folder(id)));
+        if let Some(t) = self.st.drafts.get_mut(&Field::Folder(id)) {
+            t.select_all();
+        }
+    }
     fn app(&mut self, id: &str, monitor: isize) {
         let w = self.windows_of(id, monitor);
         let front = w.iter().position(|h| *h == self.st.active);
@@ -607,7 +658,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Folder(_) => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -617,6 +668,7 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::Folder(id) => self.set(|c| c.bar.app_folders.iter_mut().filter(|f| f.id == id).for_each(|f| f.name = t.clone())),
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

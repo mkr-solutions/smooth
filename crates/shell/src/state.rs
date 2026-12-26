@@ -39,6 +39,8 @@ pub enum What {
     Weather,
     /// The windows of one app.
     Windows(String),
+    /// The apps in a folder.
+    Folder(u32),
     /// One of them, taken from there by the pointer.
     Carried(isize),
     Menu(Menu),
@@ -60,6 +62,9 @@ pub enum Quick {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
     App(String),
+    Folder(u32),
+    /// The folders an app can go to.
+    Into(String),
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
@@ -115,6 +120,8 @@ pub enum Field {
     Limits,
     Name,
     Font,
+    /// What a folder is called.
+    Folder(u32),
     Filter,
     /// The search in what was copied.
     Clips,
@@ -167,6 +174,11 @@ pub enum Act {
     StartPin(String, bool),
     Uninstall(String),
     HideApp(String),
+    /// Into a folder, or a new one.
+    PutIn(String, Option<u32>),
+    TakeOut(String),
+    RenameFolder(u32),
+    Ungroup(u32),
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
@@ -420,6 +432,8 @@ pub struct State {
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
+    /// The button that a dragged app would go into if it was let go now.
+    pub onto: Option<String>,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -503,6 +517,7 @@ impl State {
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
+            onto: None,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -583,6 +598,25 @@ impl State {
         }
         smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
     }
+    /// The same, with folders in place of the apps that are in them.
+    pub fn buttons_on(&self, monitor: isize) -> Vec<Task> {
+        smooth_core::tasks::fold(self.tasks_on(monitor), &self.cfg.bar.app_folders)
+    }
+    pub fn apps_in(&self, folder: u32, monitor: isize) -> Vec<Task> {
+        let Some(f) = self.cfg.bar.app_folder(folder) else { return vec![] };
+        self.tasks_on(monitor).into_iter().filter(|t| f.apps.contains(&t.id)).collect()
+    }
+    /// What a folder is called, or else what is in it.
+    pub fn folder_name(&self, id: u32) -> String {
+        match self.cfg.bar.app_folder(id) {
+            Some(f) if !f.name.is_empty() => f.name.clone(),
+            Some(f) => {
+                let names: Vec<_> = f.apps.iter().take(3).map(|a| self.app_name(a)).collect();
+                names.join(", ") + if f.apps.len() > 3 { "…" } else { "" }
+            }
+            None => smooth_core::i18n::tr("Folder").into(),
+        }
+    }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
         let all: Vec<_> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect();
@@ -645,7 +679,8 @@ impl State {
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+        t.windows.iter().any(|w| self.attention.contains(w))
+            || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id || t.apps.contains(&a.id)) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// The first event starting within the hour, own ones included. None if the calendar is switched off.
     fn next_event(&self) -> Option<(i64, &str)> {
@@ -686,7 +721,7 @@ mod tests {
             st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
             st.owner.insert(hwnd, id.into());
         }
-        let task = |id: &str, windows: &[isize], pinned| Task { id: id.into(), windows: windows.to_vec(), pinned };
+        let task = |id: &str, windows: &[isize], pinned| Task { id: id.into(), windows: windows.to_vec(), pinned, ..Default::default() };
         st.tasks = vec![task("pin", &[], true), task("a", &[10, 11], false), task("b", &[12], false)];
         let shown = |st: &State, m| st.tasks_on(m).iter().map(|t| format!("{}{}", t.id, t.windows.len())).collect::<Vec<_>>().join(" ");
         let windows = |st: &State, id, m| st.windows_on(id, m).iter().map(|w| w.hwnd).collect::<Vec<_>>();
@@ -700,6 +735,24 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn a_folder_is_one_button() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let task = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), pinned: true, ..Default::default() };
+        st.tasks = vec![task("a", &[1]), task("b", &[]), task("c", &[2, 3]), task("d", &[])];
+        let id = st.cfg.bar.new_folder(&["c", "a"]);
+        let shown = st.buttons_on(0);
+        assert_eq!(shown.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["folder:1", "b", "d"]);
+        assert_eq!((shown[0].windows.clone(), shown[0].apps.clone()), (vec![1, 2, 3], vec!["a".to_string(), "c".into()]));
+        assert_eq!(st.apps_in(id, 0).iter().map(|t| t.id.as_str()).collect::<String>(), "ac");
+        // One of its windows wants something: so does the folder.
+        st.attention.insert(3);
+        assert!(st.alert(&shown[0]) && !st.alert(&shown[1]));
+        // Without a name it is called after what is in it.
+        assert_eq!(st.folder_name(id), "c, a");
+        st.cfg.bar.app_folders[0].name = "Work".into();
+        assert_eq!((st.folder_name(id), st.folder_name(9)), ("Work".into(), "Folder".into()));
     }
     #[test]
     fn music_that_is_switched_off_stays_out_of_the_pill() {
