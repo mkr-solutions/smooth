@@ -140,6 +140,8 @@ pub struct Run {
     pub hands_off: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
     pub screens: u32,
+    /// How far from the edge the bar is, in units of the interface, so that a trial does not lie on the bar in use.
+    pub lift: f32,
 }
 
 pub struct App {
@@ -1120,7 +1122,12 @@ impl App {
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {
-        let all = util::monitors();
+        let mut all = util::monitors();
+        let bottom = self.st.cfg.bar.edge == Edge::Bottom;
+        for m in &mut all {
+            let by = self.run.lift * m.scale * self.st.cfg.general.size.factor();
+            (m.y, m.h) = smooth_core::layout::lift(m.y, m.h, by.round() as i32, bottom);
+        }
         match self.run.screens {
             0 if self.st.cfg.bar.all_screens => all,
             0 => all.into_iter().take(1).collect(),

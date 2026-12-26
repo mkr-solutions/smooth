@@ -53,6 +53,12 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     out
 }
 
+/// The top and the height of a screen without the `by` pixels next to the edge of the bar. Never less than half of it.
+pub fn lift(y: i32, h: i32, by: i32, bottom: bool) -> (i32, i32) {
+    let by = by.clamp(0, (h / 2).max(0));
+    (if bottom { y } else { y + by }, h - by)
+}
+
 /// How many apps fit. With overflow one slot goes to the "more" button.
 pub fn fit_apps(count: usize, slot: f32, pad: f32, room: f32) -> usize {
     let slots = ((room - pad) / slot).floor().max(1.0) as usize;
@@ -140,6 +146,16 @@ mod tests {
         assert_eq!(fit_apps(5, 40.0, 10.0, 210.0), 5);
         assert_eq!(fit_apps(6, 40.0, 10.0, 210.0), 4);
         assert_eq!(fit_apps(3, 40.0, 10.0, 0.0), 0);
+    }
+    #[test]
+    fn a_lifted_bar_leaves_its_edge_free() {
+        assert_eq!(lift(0, 1080, 70, true), (0, 1010));
+        assert_eq!(lift(-1080, 1080, 70, false), (-1010, 1010));
+        for by in [0, -5] {
+            assert_eq!(lift(20, 1080, by, true), (20, 1080));
+            assert_eq!(lift(20, 1080, by, false), (20, 1080));
+        }
+        assert_eq!(lift(0, 1080, i32::MAX, true), (0, 540));
     }
     #[test]
     fn neighbours_wait_for_the_pointer() {
