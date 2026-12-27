@@ -111,7 +111,9 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
             _ => (bar::size(st, sh, *ctx, i).0, TOP),
         };
         let mut right = ctx.w - MARGIN;
-        for i in [Island::Status, Island::Tray] {
+        // Then what the user has sent up, in the order of the row.
+        let up = order.iter().copied().filter(|i| st.cfg.bar.up.contains(i));
+        for i in [Island::Status, Island::Tray].into_iter().chain(up) {
             let (w, h) = size(i);
             let x = (right - w).round();
             if !st.on_bar(i) || w <= 0.0 || pill.is_some_and(|p| x < p.right() + GAP) || x < MARGIN {

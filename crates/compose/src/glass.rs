@@ -115,6 +115,7 @@ pub struct Glass {
     /// How far it runs past its upper edge.
     docked: Cell<f32>,
     bare: Cell<bool>,
+    flat: Cell<bool>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
@@ -215,6 +216,7 @@ impl Glass {
             anchor: Cell::new((0.0, 0.0)),
             docked: Cell::new(0.0),
             bare: Cell::new(false),
+            flat: Cell::new(false),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
@@ -427,10 +429,18 @@ impl Glass {
         if self.bare.replace(on) == on {
             return Ok(());
         }
-        for v in [&self.backdrop, &self.tint, &self.sheen, &self.shadow] {
+        for v in [&self.backdrop, &self.tint, &self.sheen] {
             v.SetIsVisible(!on)?;
         }
+        self.shadow.SetIsVisible(!on && !self.flat.get())?;
         self.rim.SetIsVisible(!on)
+    }
+    /// For what is a part of the screen and does not lie on it: it casts no shadow.
+    pub fn flat(&self, on: bool) -> Result<()> {
+        if self.flat.replace(on) == on {
+            return Ok(());
+        }
+        self.shadow.SetIsVisible(!on && !self.bare.get())
     }
     /// How far it runs past its upper edge.
     pub fn docked(&self) -> f32 {

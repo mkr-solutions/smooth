@@ -142,6 +142,10 @@ impl Island {
     pub fn collects(self) -> bool {
         matches!(self, Island::Tray | Island::Folders)
     }
+    /// Small enough for the bar at the top, and not there by itself.
+    pub fn can_rise(self) -> bool {
+        matches!(self, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Ai | Island::Github | Island::ScreenTime)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -157,6 +161,9 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub quick: QuickCfg,
+    pub switcher: Switcher,
+    pub windows: Windows,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,9 +182,273 @@ pub struct General {
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
+    /// The settings show everything there is to set, not only what most people want.
+    pub advanced: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
     pub corners: Corners,
+}
+
+/// What the status island is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StatusItem {
+    Weather,
+    Network,
+    Sound,
+    Battery,
+    /// The day and the time.
+    Clock,
+}
+impl StatusItem {
+    pub const ALL: [StatusItem; 5] = [StatusItem::Weather, StatusItem::Network, StatusItem::Sound, StatusItem::Battery, StatusItem::Clock];
+    /// Those that open the quick settings stand together.
+    pub fn quick(self) -> bool {
+        matches!(self, StatusItem::Network | StatusItem::Sound | StatusItem::Battery)
+    }
+}
+
+/// Put `item` where `to` is now; the others move up. For lists whose order is set by dragging.
+pub fn shift<T: PartialEq>(v: &mut Vec<T>, item: &T, to: usize) {
+    let Some(from) = v.iter().position(|x| x == item) else { return };
+    let x = v.remove(from);
+    v.insert(to.min(v.len()), x);
+}
+
+/// The small buttons in the quick settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickCfg {
+    /// In this order. Those that are off keep their place.
+    pub tiles: Vec<Tile>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tile {
+    pub kind: TileKind,
+    pub on: bool,
+    /// Of the user's own: what it is called, and the program, file or address it opens.
+    pub name: String,
+    pub run: String,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TileKind {
+    Quiet,
+    Focus,
+    Theme,
+    Screenshot,
+    Picker,
+    NightLight,
+    Cast,
+    Access,
+    Display,
+    Hotspot,
+    Airplane,
+    TaskManager,
+    /// One of the user's own.
+    #[default]
+    Own,
+}
+impl TileKind {
+    /// Those that come with the program, and whether they are there from the start.
+    pub const BUILT_IN: [(TileKind, bool); 12] = [
+        (TileKind::Quiet, true),
+        (TileKind::Focus, true),
+        (TileKind::Theme, true),
+        (TileKind::Screenshot, true),
+        (TileKind::Picker, true),
+        (TileKind::NightLight, true),
+        (TileKind::Cast, true),
+        (TileKind::Access, true),
+        (TileKind::Display, false),
+        (TileKind::Hotspot, false),
+        (TileKind::Airplane, false),
+        (TileKind::TaskManager, false),
+    ];
+}
+impl Default for QuickCfg {
+    fn default() -> Self {
+        Self { tiles: TileKind::BUILT_IN.iter().map(|(kind, on)| Tile { kind: *kind, on: *on, ..Default::default() }).collect() }
+    }
+}
+impl QuickCfg {
+    /// The most that fit: three rows of four.
+    pub const MOST: usize = 12;
+    pub fn shown(&self) -> impl Iterator<Item = &Tile> {
+        self.tiles.iter().filter(|t| t.on).take(Self::MOST)
+    }
+    /// One of the user's own, at the end. Nothing without a name or without something to open.
+    pub fn add(&mut self, name: &str, run: &str) -> bool {
+        let (name, run) = (name.trim(), run.trim().trim_matches('"'));
+        if name.is_empty() || run.is_empty() {
+            return false;
+        }
+        self.tiles.push(Tile { kind: TileKind::Own, on: true, name: name.into(), run: run.into() });
+        true
+    }
+    /// What is written by hand may lack some of ours, have them twice, or have one of the user's own that opens nothing.
+    fn repair(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.tiles.retain(|t| if t.kind == TileKind::Own { !t.name.trim().is_empty() && !t.run.trim().is_empty() } else { seen.insert(t.kind) });
+        for (kind, _) in TileKind::BUILT_IN {
+            if seen.insert(kind) {
+                self.tiles.push(Tile { kind, on: false, ..Default::default() });
+            }
+        }
+    }
+}
+
+/// How Alt+Tab goes through the windows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Switcher {
+    pub minimised: Minimised,
+    /// Only the windows of the screen the pointer is on.
+    pub this_screen: bool,
+    /// One for each app: its window that was used last.
+    pub per_app: bool,
+    /// Alt and the key above Tab go through the windows of the app in front.
+    pub app_key: bool,
+    /// How long Alt has to be held before anything is shown, in milliseconds. A quick press only switches.
+    pub wait: u32,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Minimised {
+    #[default]
+    Show,
+    /// After all the others.
+    Last,
+    Hide,
+}
+impl Default for Switcher {
+    fn default() -> Self {
+        Self { minimised: Minimised::Show, this_screen: false, per_app: false, app_key: true, wait: 90 }
+    }
+}
+
+/// What is done to the windows of other programs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Windows {
+    /// No line around them.
+    pub borderless: bool,
+    pub corners: CornerLook,
+    /// Programs that are left alone, by the name of their file: `game.exe`.
+    pub except: Vec<String>,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CornerLook {
+    /// As Windows makes them.
+    #[default]
+    Windows,
+    Round,
+    Small,
+    Square,
+}
+impl Windows {
+    /// Whether anything is changed at all.
+    pub fn any(&self) -> bool {
+        self.borderless || self.corners != CornerLook::Windows
+    }
+    pub fn spares(&self, exe: &str) -> bool {
+        self.except.iter().any(|e| e.trim().eq_ignore_ascii_case(exe.trim()))
+    }
+}
+
+impl Config {
+    /// A row of a list in the settings was dragged onto another one of the same list: it takes its place. A row is
+    /// called by its list and what it is, `island:Cpu`, or where it is, `tile:3`. Returns what it is called now.
+    pub fn reorder(&mut self, key: &str, onto: &str) -> Option<String> {
+        let ((list, a), (other, b)) = (key.split_once(':')?, onto.split_once(':')?);
+        if list != other {
+            return None;
+        }
+        let by_place = |len: usize| Some((a.parse::<usize>().ok().filter(|i| *i < len)?, b.parse::<usize>().ok().filter(|i| *i < len)?));
+        match list {
+            "island" => {
+                let find = |n: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}") == n);
+                let (a, b) = (find(a)?, find(b)?);
+                let to = self.bar.order.iter().position(|i| *i == b)?;
+                shift(&mut self.bar.order, &a, to);
+                Some(key.to_string())
+            }
+            "status" => {
+                let find = |n: &str| StatusItem::ALL.into_iter().find(|i| format!("{i:?}") == n);
+                let (a, b) = (find(a)?, find(b)?);
+                let to = self.bar.status.iter().position(|i| *i == b)?;
+                shift(&mut self.bar.status, &a, to);
+                Some(key.to_string())
+            }
+            "tile" => {
+                let (a, b) = by_place(self.quick.tiles.len())?;
+                let t = self.quick.tiles.remove(a);
+                self.quick.tiles.insert(b, t);
+                Some(format!("tile:{b}"))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// How much of the desktop this program is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    /// The bar and its islands, and nothing else.
+    Pills,
+    /// Start, the window switcher, the bar at the top, minimised windows: everything.
+    All,
+    /// Something in between, as the user has set it.
+    Own,
+}
+impl Config {
+    pub fn extent(&self) -> Extent {
+        let (g, b) = (&self.general, &self.bar);
+        let all = [g.win_key, g.alt_tab, b.docked() && b.top_bar, b.minimised];
+        match all.iter().filter(|x| **x).count() {
+            0 => Extent::Pills,
+            4 => Extent::All,
+            _ => Extent::Own,
+        }
+    }
+    /// A beginning that can be changed piece by piece afterwards.
+    pub fn set_extent(&mut self, r: Extent) {
+        let on = match r {
+            Extent::Pills => false,
+            Extent::All => true,
+            Extent::Own => return,
+        };
+        self.general.win_key = on;
+        self.general.alt_tab = on;
+        self.bar.top_bar = on;
+        self.bar.pill_on_top = on && self.bar.edge == Edge::Bottom;
+        self.bar.set_minimised(on);
+    }
+}
+
+/// How a minimised window waits on the bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WaitLook {
+    /// The icon of its app and what the window is called: that can be read.
+    #[default]
+    Names,
+    /// A small live picture of it, with the icon in front.
+    Pictures,
+}
+
+/// How a day is written where there is little room.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DateLook {
+    /// `Sun 27`.
+    #[default]
+    Day,
+    /// `Sunday, December 27`.
+    Long,
+    Off,
 }
 
 /// What happens when the pointer is pushed into a corner of the screen.
@@ -293,8 +564,26 @@ pub struct Bar {
     pub bin: bool,
     /// With the pill at the top, the status and the tray are up there too, and the app in front says its name.
     pub top_bar: bool,
-    /// Minimised windows wait next to the folders, as small pictures of themselves.
+    /// The bar at the top is black from side to side, not glass.
+    pub top_black: bool,
+    /// The clock is at the end of the bar at the top, and the island in its middle has none.
+    pub top_clock: bool,
+    /// How the bar at the top says the day.
+    pub top_date: DateLook,
+    /// The apps with a window on the screen stand next to the app in front, as icons.
+    pub top_open: bool,
+    /// Islands of the row that are in the bar at the top instead.
+    pub up: Vec<Island>,
+    /// What the status island shows, in this order.
+    pub status: Vec<StatusItem>,
+    /// Those of them that are not shown. They keep their place.
+    pub status_hidden: Vec<StatusItem>,
+    /// How full the battery is, in numbers next to its picture.
+    pub battery_percent: bool,
+    /// Minimised windows wait next to the folders.
     pub minimised: bool,
+    /// As what: the icon of the app with the name of the window, or a small picture of the window.
+    pub minimised_as: WaitLook,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -405,7 +694,23 @@ impl Bar {
     }
     /// Whether an island is at the top edge while the bar is at the bottom: the docked pill, and with a bar up there its company.
     pub fn aloft(&self, i: Island) -> bool {
-        self.docked() && (i == Island::Pill || self.top_bar && Island::TOP.contains(&i))
+        self.docked() && (i == Island::Pill || self.top_bar && (Island::TOP.contains(&i) || self.up.contains(&i)))
+    }
+    /// Send an island of the row up into the bar at the top, or back.
+    pub fn rise(&mut self, i: Island, on: bool) {
+        self.up.retain(|x| *x != i);
+        if on && i.can_rise() {
+            self.up.push(i);
+        }
+    }
+    pub fn status_shows(&self, i: StatusItem) -> bool {
+        self.status.contains(&i) && !self.status_hidden.contains(&i)
+    }
+    pub fn status_show(&mut self, i: StatusItem, on: bool) {
+        self.status_hidden.retain(|x| *x != i);
+        if !on {
+            self.status_hidden.push(i);
+        }
     }
     /// The Recycle Bin is the last of the folders, and brings their island along when there is none yet.
     pub fn set_bin(&mut self, on: bool) {
@@ -527,6 +832,7 @@ impl Default for General {
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
+            advanced: false,
             updates: true,
             corners: Corners::default(),
         }
@@ -565,7 +871,16 @@ impl Default for Bar {
             island_space: false,
             bin: false,
             top_bar: false,
+            top_black: false,
+            top_clock: false,
+            top_date: DateLook::Day,
+            top_open: false,
+            up: vec![],
+            status: StatusItem::ALL.to_vec(),
+            status_hidden: vec![],
+            battery_percent: true,
             minimised: false,
+            minimised_as: WaitLook::Names,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -659,6 +974,9 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            quick: section(&t, "quick"),
+            switcher: section(&t, "switcher"),
+            windows: section(&t, "windows"),
         };
         c.repair();
         c
@@ -696,6 +1014,25 @@ impl Config {
         }
         seen.clear();
         self.bar.hidden.retain(|i| i.can_hide() && seen.insert(*i));
+        seen.clear();
+        self.bar.up.retain(|i| i.can_rise() && seen.insert(*i));
+        // All that the status island can show has a place in its order.
+        let mut had = std::collections::HashSet::new();
+        self.bar.status.retain(|i| had.insert(*i));
+        for i in StatusItem::ALL {
+            if had.insert(i) {
+                self.bar.status.push(i);
+            }
+        }
+        had.clear();
+        self.bar.status_hidden.retain(|i| had.insert(*i));
+        if StatusItem::ALL.iter().all(|i| !self.bar.status_shows(*i)) {
+            // An island that shows nothing could not be found again.
+            self.bar.status_hidden.clear();
+        }
+        self.quick.repair();
+        self.switcher.wait = self.switcher.wait.min(1000);
+        self.windows.except.retain(|e| !e.trim().is_empty());
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -721,6 +1058,96 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dragging_puts_one_where_another_is() {
+        let mut v = vec![1, 2, 3, 4];
+        shift(&mut v, &4, 0);
+        assert_eq!(v, [4, 1, 2, 3]);
+        shift(&mut v, &4, 2);
+        assert_eq!(v, [1, 2, 4, 3]);
+        shift(&mut v, &1, 9);
+        assert_eq!(v, [2, 4, 3, 1]);
+        shift(&mut v, &7, 0);
+        assert_eq!(v, [2, 4, 3, 1]);
+    }
+    #[test]
+    fn a_dragged_row_takes_the_place_of_the_one_it_is_dropped_on() {
+        let mut c = Config::default();
+        c.bar.order = vec![Island::Disk, Island::Cpu, Island::Pill, Island::Apps];
+        assert_eq!(c.reorder("island:Apps", "island:Disk").as_deref(), Some("island:Apps"));
+        assert_eq!(c.bar.order, [Island::Apps, Island::Disk, Island::Cpu, Island::Pill]);
+        assert_eq!(c.reorder("status:Clock", "status:Weather").as_deref(), Some("status:Clock"));
+        assert_eq!(c.bar.status[0], StatusItem::Clock);
+        let first = c.quick.tiles[0].kind;
+        assert_eq!(c.reorder("tile:0", "tile:2").as_deref(), Some("tile:2"));
+        assert_eq!(c.quick.tiles[2].kind, first);
+        // Not onto another list, and not what is not there.
+        let was = c.clone();
+        assert_eq!(c.reorder("tile:0", "island:Disk"), None);
+        assert_eq!(c.reorder("tile:99", "tile:0"), None);
+        assert_eq!(c.reorder("island:Nope", "island:Disk"), None);
+        assert_eq!(c, was);
+    }
+    #[test]
+    fn the_status_island_always_shows_something() {
+        let mut c = Config::default();
+        c.bar.status = vec![StatusItem::Clock, StatusItem::Clock, StatusItem::Sound];
+        c.bar.status_hidden = StatusItem::ALL.to_vec();
+        c.repair();
+        assert_eq!(c.bar.status[..2], [StatusItem::Clock, StatusItem::Sound]);
+        assert_eq!(c.bar.status.len(), 5);
+        assert!(c.bar.status_shows(StatusItem::Clock));
+        c.bar.status_show(StatusItem::Weather, false);
+        c.repair();
+        assert!(!c.bar.status_shows(StatusItem::Weather) && c.bar.status_shows(StatusItem::Sound));
+    }
+    #[test]
+    fn only_small_islands_go_up_and_only_with_a_bar_there() {
+        let mut c = Config::default();
+        c.bar.rise(Island::Cpu, true);
+        c.bar.rise(Island::Apps, true);
+        assert_eq!(c.bar.up, [Island::Cpu]);
+        assert!(!c.bar.aloft(Island::Cpu));
+        c.bar.pill_on_top = true;
+        c.bar.top_bar = true;
+        assert!(c.bar.aloft(Island::Cpu) && !c.bar.aloft(Island::Memory));
+        c.bar.rise(Island::Cpu, false);
+        assert!(!c.bar.aloft(Island::Cpu));
+    }
+    #[test]
+    fn quick_buttons_of_ours_are_all_there_and_the_users_own_open_something() {
+        let mut c = Config::default();
+        assert_eq!(c.quick.shown().count(), 8);
+        assert!(!c.quick.add("  ", "notepad.exe") && !c.quick.add("Notes", ""));
+        assert!(c.quick.add("Notes", "\"C:\\notes.txt\""));
+        assert_eq!(c.quick.tiles.last().unwrap().run, "C:\\notes.txt");
+        c.quick.tiles.retain(|t| t.kind != TileKind::Focus);
+        c.quick.tiles.push(Tile { kind: TileKind::Quiet, on: true, ..Default::default() });
+        c.quick.tiles.push(Tile::default());
+        c.repair();
+        assert_eq!(c.quick.tiles.iter().filter(|t| t.kind == TileKind::Quiet).count(), 1);
+        assert!(c.quick.tiles.iter().any(|t| t.kind == TileKind::Focus && !t.on));
+        assert_eq!(c.quick.tiles.iter().filter(|t| t.kind == TileKind::Own).count(), 1);
+        // It survives being written and read.
+        let t = toml::to_string(&c).unwrap();
+        assert_eq!(toml::from_str::<Config>(&t).unwrap().quick, c.quick);
+    }
+    #[test]
+    fn an_extent_is_a_beginning() {
+        let mut c = Config::default();
+        c.set_extent(Extent::Pills);
+        assert_eq!(c.extent(), Extent::Pills);
+        assert!(!c.general.alt_tab && !c.bar.top_bar);
+        c.set_extent(Extent::All);
+        assert_eq!(c.extent(), Extent::All);
+        assert!(c.bar.docked() && c.bar.minimised && c.bar.order.contains(&Island::Folders));
+        c.general.alt_tab = false;
+        assert_eq!(c.extent(), Extent::Own);
+        let was = c.clone();
+        c.set_extent(Extent::Own);
+        assert_eq!(c, was);
+    }
+
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");

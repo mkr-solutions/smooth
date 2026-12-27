@@ -26,6 +26,8 @@ pub enum Key {
     Sound,
     /// Alt+Tab pressed; true goes backwards.
     Switch(bool),
+    /// The same through the windows of the app in front.
+    SwitchApp(bool),
     /// Alt released: go to the chosen window.
     SwitchDone,
     /// A key pressed while the switcher is open.
@@ -43,6 +45,8 @@ pub enum Key {
 pub static WIN_ONLY: AtomicBool = AtomicBool::new(false);
 pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
+/// Alt and the key above Tab go through the windows of the app in front. Only together with `ALT_TAB`.
+pub static APP_KEY: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
 pub static NOTES: AtomicBool = AtomicBool::new(false);
@@ -77,6 +81,8 @@ struct Machine {
     alt: bool,
     shift: bool,
     alt_kept: bool,
+    /// The key that is going through is the one above Tab, and it is to go through the windows of one app.
+    above: bool,
     /// Windows does not know that Win is down, see `On::deaf`.
     hidden: bool,
     down: [bool; 256],
@@ -96,6 +102,7 @@ impl Default for Machine {
             alt: false,
             shift: false,
             alt_kept: false,
+            above: false,
             hidden: false,
             down: [false; 256],
             eaten: [false; 256],
@@ -258,6 +265,10 @@ impl Machine {
             self.alt_kept = true;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift)) };
         }
+        if self.above && self.alt && !self.win && on.alt_tab {
+            self.alt_kept = true;
+            return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchApp(self.shift)) };
+        }
         // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
         if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
@@ -384,13 +395,15 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                             p(Key::Caps(GetKeyState(VK_CAPITAL.0 as i32) & 1 != 0));
                         }
                     }
+                    // The key above Tab, whatever the layout has on it.
+                    m.above = k.scanCode == 0x29 && !k.flags.contains(LLKHF_EXTENDED) && APP_KEY.load(Relaxed);
                     let v = m.step(k.vkCode as u16, down, &on, k.time, injected);
                     if v.key == Some(Key::Native(VK_S.0, true)) {
                         SNIP.store(GetTickCount64(), Relaxed);
                     }
                     if let (Some(key), Some(p)) = (v.key, post.as_ref()) {
                         // Before the shell gets to it, so the next key already goes to the switcher.
-                        if matches!(key, Key::Switch(_)) {
+                        if matches!(key, Key::Switch(_) | Key::SwitchApp(_)) {
                             SWITCHING.store(true, Relaxed);
                         }
                         p(key);
@@ -589,6 +602,21 @@ mod tests {
         ] {
             assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
         }
+    }
+    #[test]
+    fn the_key_above_tab_goes_through_one_app() {
+        let mut m = Machine { above: true, ..Default::default() };
+        run(&mut m, &ALL, &[(ALT, true)]);
+        // Whatever the layout calls the key.
+        let v = m.step(VK_OEM_5.0, true, &ALL, 0, false);
+        assert_eq!(v, Verdict { swallow: true, mask: false, key: Some(Key::SwitchApp(false)) });
+        // The same key without Alt is a letter like any other.
+        let mut m = Machine { above: true, ..Default::default() };
+        assert_eq!(m.step(VK_OEM_5.0, true, &ALL, 0, false), Verdict::default());
+        // And with the switcher off it is left alone.
+        let mut m = Machine { above: true, ..Default::default() };
+        run(&mut m, &On { alt_tab: false, ..ALL }, &[(ALT, true)]);
+        assert_eq!(m.step(VK_OEM_5.0, true, &On { alt_tab: false, ..ALL }, 0, false).key, None);
     }
     #[test]
     fn alt_tab() {

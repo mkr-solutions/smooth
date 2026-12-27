@@ -335,7 +335,8 @@ impl Overlay {
         }
         self.target = None;
         if let Some(g) = &self.ledge {
-            g.style(&dress(&self.style, false), &st.pal)?;
+            let black = st.cfg.bar.top_black;
+            g.style(&dress(&self.style, black), &st.pal_if(black))?;
         }
         Ok(())
     }
@@ -352,7 +353,10 @@ impl Overlay {
             g.set_anchor(0.5, 0.0)?;
             // Its upper edge and its ends are out of sight, so only the line under it is seen.
             g.dock((layout::DOCK * self.scale).round(), 0.0)?;
-            g.style(&dress(&self.style, false), &st.pal)?;
+            let black = st.cfg.bar.top_black;
+            g.style(&dress(&self.style, black), &st.pal_if(black))?;
+            // It is the edge of the screen, and a shadow under it would lie on every window.
+            g.flat(true)?;
             self.bars.Children()?.InsertAtBottom(&g.root)?;
             if self.side.shows(Island::Status) {
                 g.show()?;
@@ -481,6 +485,7 @@ impl Overlay {
                     let lies = lies(*i, &what, r);
                     s.dock(&cx, dock(*i, lies).0, dock(*i, lies).1)?;
                     s.glass.bare(lies)?;
+                    s.glass.flat(ledge && matches!(what, What::Island(_)) && st.in_ledge(*i, r.h))?;
                     s.update(&cx, &what, *r, dirty, spring)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
@@ -500,6 +505,7 @@ impl Overlay {
                     let lies = lies(*i, &what, r);
                     s.dock(&cx, dock(*i, lies).0, dock(*i, lies).1)?;
                     s.glass.bare(lies)?;
+                    s.glass.flat(ledge && matches!(what, What::Island(_)) && st.in_ledge(*i, r.h))?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -746,7 +752,13 @@ impl Overlay {
         };
         let bottom = st.cfg.bar.edge == Edge::Bottom;
         let edge = rect(self.m.w as f32 / 2.0 - 20.0 * k, if bottom { self.m.h as f32 - 30.0 * k } else { 4.0 * k }, 40.0 * k, 26.0 * k);
-        let to = self.bar_pictures().into_iter().find(|p| p.0 == win).map(|p| p.1).or_else(button).unwrap_or(edge);
+        // Where it waits with its name, the icon there is its place.
+        let name = || {
+            let s = self.surface(Slot::Bar(Island::Folders))?;
+            let p = s.page.out.spots.iter().find(|p| matches!(p.act, Act::Window(h) if h == win))?;
+            Some(px(rect(p.r.x + 7.0, p.r.cy() - 10.0, 20.0, 20.0).offset(s.rect.x, s.rect.y), k))
+        };
+        let to = self.bar_pictures().into_iter().find(|p| p.0 == win).map(|p| p.1).or_else(name).or_else(button).unwrap_or(edge);
         let way = |c: genie::Curve| smooth_compose::thumbs::Way { pieces: c.pieces, end: c.end };
         let rows: Vec<_> = genie::plan(from, to, size, back)
             .into_iter()
@@ -919,6 +931,11 @@ impl Overlay {
     pub fn spot(&self, s: Slot, p: Place) -> Option<(&Spot, Rect)> {
         let f = self.surface(s)?;
         Some((f.page.spot(p)?, f.page.place(p)?.offset(f.rect.x, f.rect.y)))
+    }
+    /// The rows that can be dragged, by what they are called, and where they are on the screen.
+    pub fn rows(&self, s: Slot) -> Vec<(String, Rect)> {
+        let Some(f) = self.surface(s) else { return vec![] };
+        f.page.order().into_iter().filter_map(|p| Some((f.page.spot(p)?.drag.clone()?, f.page.place(p)?.offset(f.rect.x, f.rect.y)))).collect()
     }
     /// Where a folder is on the bar. One that is so new that it has not been painted is where its apps are.
     pub fn folder_place(&self, st: &State, id: u32) -> Option<Rect> {

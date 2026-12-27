@@ -98,6 +98,20 @@ pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
     windows.iter().find(|w| **w == active).or(windows.first()).copied()
 }
 
+/// What a window is called where there is little room, next to the icon of its app: its title without the name of
+/// the app at its end, which the icon says already. `New Tab - Google Chrome` is `New Tab`.
+pub fn short_title(title: &str, app: &str) -> String {
+    let (t, a) = (title.trim(), app.trim());
+    let cut = |sep: &str| {
+        let i = t.rfind(sep)?;
+        let last = t[i + sep.len()..].trim();
+        // Chrome calls itself Google Chrome in its titles, and the other way round with others.
+        let same = !last.is_empty() && !a.is_empty() && (last.eq_ignore_ascii_case(a) || last.to_lowercase().contains(&a.to_lowercase()) || a.to_lowercase().contains(&last.to_lowercase()));
+        same.then(|| t[..i].trim().to_string()).filter(|s| !s.is_empty())
+    };
+    [" - ", " – ", " — ", " | "].into_iter().find_map(cut).unwrap_or_else(|| if t.is_empty() { a.to_string() } else { t.to_string() })
+}
+
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
 pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
     let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned, ..Default::default() });
@@ -226,6 +240,20 @@ mod tests {
     fn ids(t: &[Task]) -> String {
         t.iter().map(|t| t.id.as_str()).collect()
     }
+    #[test]
+    fn a_title_is_short_without_the_name_of_its_app() {
+        assert_eq!(short_title("New Tab - Google Chrome", "Google Chrome"), "New Tab");
+        assert_eq!(short_title("New Tab - Google Chrome", "Chrome"), "New Tab");
+        assert_eq!(short_title("notes.txt – Notepad", "Notepad"), "notes.txt");
+        assert_eq!(short_title("Inbox - a - b - Mail", "Mail"), "Inbox - a - b");
+        // Only the app at the end is cut, and never everything.
+        assert_eq!(short_title("Chrome - how to", "Chrome"), "Chrome - how to");
+        assert_eq!(short_title("Spotify Premium", "Spotify"), "Spotify Premium");
+        assert_eq!(short_title(" - Notepad", "Notepad"), "- Notepad");
+        assert_eq!(short_title("", "Notepad"), "Notepad");
+        assert_eq!(short_title("Ünïcode — Äpp", "äpp"), "Ünïcode");
+    }
+
     #[test]
     fn steam_shortcuts_can_have_different_titles() {
         let id = "steam://rungameid/10";

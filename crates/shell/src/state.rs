@@ -113,9 +113,40 @@ pub enum Page {
     Feeds,
     Privacy,
     About,
+    /// The bar at the top, piece by piece.
+    Top,
+    /// What is where, and in which order.
+    Arrange,
+    /// The buttons of the quick settings.
+    Quick,
+    /// Alt+Tab, and what is done to the windows of other programs.
+    Windows,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 15] = [
+        Page::General,
+        Page::Look,
+        Page::Bar,
+        Page::Top,
+        Page::Arrange,
+        Page::Quick,
+        Page::Home,
+        Page::Search,
+        Page::Alerts,
+        Page::Keys,
+        Page::Windows,
+        Page::Ai,
+        Page::Feeds,
+        Page::Privacy,
+        Page::About,
+    ];
+    /// Only for those who asked for everything there is to set.
+    pub fn advanced(self) -> bool {
+        matches!(self, Page::Top | Page::Arrange | Page::Quick | Page::Windows)
+    }
+    pub fn shown(advanced: bool) -> impl Iterator<Item = Page> {
+        Page::ALL.into_iter().filter(move |p| advanced || !p.advanced())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -142,6 +173,11 @@ pub enum Field {
     Font,
     /// What a folder is called.
     Folder(u32),
+    /// A quick button of the user's own: what it is called and what it opens.
+    TileName,
+    TileRun,
+    /// A program whose windows are left alone.
+    Except,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -237,6 +273,10 @@ pub enum Act {
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
+    /// Open a program, a file or an address of the user's own choosing.
+    Run(String),
+    /// Make a quick button of what is written in the fields for it.
+    AddTile,
     Day(Date),
     Month,
     EventDelete(usize),
@@ -444,6 +484,8 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    /// The row of a list in the settings that is being dragged.
+    pub held_row: Option<String>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -544,6 +586,7 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            held_row: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
@@ -614,14 +657,29 @@ impl State {
         }
     }
     /// Whether this is black and not glass: a docked pill that is to be so, and what it opens. The bar at the top
-    /// around it is glass, like the bar at the bottom.
+    /// around it is glass like the bar at the bottom, or black too: that is chosen on its own.
     pub fn black(&self, w: &What) -> bool {
         let owner = match w {
             What::Island(i) => Some(*i),
             What::Start => None,
             w => crate::overlay::panel_owner(w),
         };
-        self.cfg.bar.island_black && self.docked() && owner == Some(Island::Pill)
+        match owner {
+            Some(Island::Pill) => self.cfg.bar.island_black && self.docked(),
+            Some(i) => self.cfg.bar.top_black && self.ledge() && self.aloft(i),
+            None => false,
+        }
+    }
+    /// Whether the docked pill is the clock of the screen. With a bar up there the clock can be at its end instead,
+    /// and the pill is only an island.
+    pub fn pill_clock(&self) -> bool {
+        !(self.ledge() && self.cfg.bar.top_clock)
+    }
+    /// The apps with a window on this screen that is not minimised, but for the one in front: for the bar at the top.
+    pub fn open_on(&self, monitor: isize) -> Vec<Task> {
+        let front = self.owner.get(&self.active);
+        let shown = |h: &isize| self.wins.iter().any(|w| w.hwnd == *h && !w.minimized);
+        self.tasks_on(monitor).into_iter().filter(|t| Some(&t.id) != front && t.windows.iter().any(shown)).take(8).collect()
     }
     pub fn pal_if(&self, black: bool) -> Palette {
         if black {
@@ -681,10 +739,14 @@ impl State {
     pub fn ledge(&self) -> bool {
         self.cfg.bar.top_bar && self.docked()
     }
-    /// Whether an island of this height lies on that strip, without glass of its own. The pill in its middle is
-    /// an island still.
+    /// Whether an island of this height is within that strip. It casts no shadow then: the strip is the edge of the
+    /// screen, and so is the pill in its middle.
+    pub fn in_ledge(&self, i: Island, h: f32) -> bool {
+        self.ledge() && self.aloft(i) && h <= crate::layout::TOP + 0.5
+    }
+    /// Whether it lies on that strip, without glass of its own. The pill is an island still.
     pub fn on_ledge(&self, i: Island, h: f32) -> bool {
-        self.ledge() && self.aloft(i) && i != Island::Pill && h <= crate::layout::TOP + 0.5
+        self.in_ledge(i, h) && i != Island::Pill
     }
     /// The app whose window is in front, and its name. Nothing while that is the desktop.
     pub fn front(&self) -> Option<(&str, String)> {
@@ -828,7 +890,7 @@ impl State {
     /// Whether an island is on the bar right now. A hidden pill comes out for as long as it has something to say.
     pub fn on_bar(&self, i: Island) -> bool {
         if i == Island::Front {
-            return self.aloft(i) && self.front().is_some();
+            return self.aloft(i) && (self.front().is_some() || self.cfg.bar.top_open && !self.open_on(self.main).is_empty());
         }
         self.cfg.bar.shows(i) || i == Island::Pill && matches!(self.pill(), Pill::Volume | Pill::Hint | Pill::Toast | Pill::Code | Pill::Shot)
     }

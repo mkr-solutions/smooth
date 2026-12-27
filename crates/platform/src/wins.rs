@@ -725,6 +725,18 @@ pub fn describe(exe: &str) -> String {
     read().unwrap_or_else(|| file_stem(exe))
 }
 
+/// The line Windows draws around a window: none, or its own again. `false` if the window does not let us, as one that
+/// runs with more rights.
+pub fn set_border(h: isize, none: bool) -> bool {
+    // DWMWA_COLOR_NONE and DWMWA_COLOR_DEFAULT.
+    let colour: u32 = if none { 0xFFFF_FFFE } else { 0xFFFF_FFFF };
+    unsafe { DwmSetWindowAttribute(hwnd(h), DWMWA_BORDER_COLOR, &colour as *const _ as _, 4).is_ok() }
+}
+/// How round its corners are: 0 as Windows likes, 1 square, 2 round, 3 a little round.
+pub fn set_corners(h: isize, how: u32) -> bool {
+    unsafe { DwmSetWindowAttribute(hwnd(h), DWMWA_WINDOW_CORNER_PREFERENCE, &how.min(3) as *const _ as _, 4).is_ok() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

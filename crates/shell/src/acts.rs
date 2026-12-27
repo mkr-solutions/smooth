@@ -387,6 +387,18 @@ impl App {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
             }
+            Act::Run(line) => self.run_line(line),
+            Act::AddTile => {
+                let (name, run) = (self.st.draft(Field::TileName).to_string(), self.st.draft(Field::TileRun).to_string());
+                let mut added = false;
+                self.set(|c| added = c.quick.add(&name, &run));
+                if added {
+                    self.st.drafts.remove(&Field::TileName);
+                    self.st.drafts.remove(&Field::TileRun);
+                    self.set_field(None);
+                    self.dirty |= topic::VIEW | topic::EDIT;
+                }
+            }
             Act::Url(u) => {
                 self.expect();
                 self.close(false);
@@ -682,6 +694,21 @@ impl App {
                 }
             }
             Field::Name | Field::Font | Field::Github | Field::Folder(_) => self.set_field(None),
+            // Enter in the last field of the two does what the button next to it does.
+            Field::TileName => {}
+            Field::TileRun => self.act(Act::AddTile, self.keyboard()),
+            Field::Except => {
+                let exe = text.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or("").to_string();
+                if !exe.is_empty() {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| {
+                        if !c.windows.spares(&exe) {
+                            c.windows.except.push(exe)
+                        }
+                    });
+                }
+            }
         }
     }
     /// Fields that hold a setting take effect when they are left.

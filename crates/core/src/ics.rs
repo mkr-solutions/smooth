@@ -214,7 +214,9 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         let Some(r) = cur.as_mut().filter(|_| nested == 0) else { continue };
         match name.as_str() {
             "SUMMARY" => r.title = unescape(val).chars().take(TITLE).collect(),
-            "LOCATION" => r.place = unescape(val).chars().take(PLACE).collect(),
+            "LOCATION" => {
+                r.place = unescape(val).chars().take(PLACE).collect();
+            }
             "DTSTART" => r.start = read(params, val),
             "DTEND" => r.end = local(params, val),
             "DURATION" => r.length = length(val),
@@ -398,6 +400,7 @@ mod tests {
         let t = format!("BEGIN:VCALENDAR\r\n{}\r\nEND:VCALENDAR", body.replace('\n', "\r\n"));
         events(&t, from, from.add(days), &|u| u + 3600).into_iter().map(|e| (e.title, format!("{} {}", Date::of(e.start).key(), crate::date::clock(crate::date::minutes(e.start), true)))).collect()
     }
+
     #[test]
     fn a_calendar_that_never_ends() {
         let from = Date::new(2026, 12, 1);

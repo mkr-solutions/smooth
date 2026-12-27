@@ -42,6 +42,8 @@ pub enum Grab {
     /// An app being moved inside its folder.
     Inside(String, isize),
     Island(Island),
+    /// A row of a list in the settings, on its way to another place in it.
+    Row(String),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -218,6 +220,16 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
+                    (Slot::Sheet, Some(key)) if far > APP_DRAG => {
+                        // A row of a list in the settings is taken to another place in it.
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, Slot::Sheet, place, None);
+                        self.st.held_row = Some(key.clone());
+                        self.grab = Grab::Row(key);
+                        self.dirty |= topic::VIEW;
+                        self.drag_row(n, y);
+                    }
                     (Slot::Pop, Some(key)) if far > APP_DRAG => {
                         let place = *place;
                         self.hide_tip();
@@ -271,10 +283,32 @@ impl App {
                 let i = *i;
                 self.drag_island(n, i, x);
             }
+            Grab::Row(_) => self.drag_row(n, y),
             Grab::Window => {}
         }
     }
 
+    /// The row that is held goes where the pointer is: once it is past the middle of another row, it takes its place.
+    fn drag_row(&mut self, n: usize, y: f32) {
+        let Grab::Row(key) = &self.grab else { return };
+        let key = key.clone();
+        let Some((list, _)) = key.split_once(':') else { return };
+        let rows: Vec<(String, Rect)> = self.screens[n].rows(Slot::Sheet).into_iter().filter(|r| r.0.split_once(':').is_some_and(|k| k.0 == list)).collect();
+        let Some(from) = rows.iter().position(|r| r.0 == key) else { return };
+        let Some(to) = rows.iter().position(|r| y < r.1.bottom()).or(rows.len().checked_sub(1)) else { return };
+        let middle = rows[to].1.cy();
+        if to == from || to > from && y < middle || to < from && y > middle {
+            return;
+        }
+        let onto = rows[to].0.clone();
+        let mut now = None;
+        self.set(|c| now = c.reorder(&key, &onto));
+        if let Some(k) = now {
+            self.st.held_row = Some(k.clone());
+            self.grab = Grab::Row(k);
+        }
+        self.dirty |= topic::VIEW;
+    }
     /// The window on the pointer follows it, and where it would go is marked.
     pub fn haul(&mut self) {
         let Some(mut c) = self.shown.cargo else { return };
@@ -418,6 +452,15 @@ impl App {
             if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) {
                 if self.soft || self.shown.panel.is_none() {
                     self.open_soft(What::Windows(id.clone()), mon, r);
+                }
+                return;
+            }
+        }
+        // A minimised window that waits on the bar shows itself, with the other windows of its app.
+        if let (Act::Window(h), Slot::Bar(Island::Folders)) = (&s.act, slot) {
+            if let Some(id) = self.st.owner.get(h).cloned() {
+                if self.soft || self.shown.panel.is_none() {
+                    self.open_soft(What::Windows(id), mon, r);
                 }
                 return;
             }
@@ -591,6 +634,10 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Row(_) => {
+                self.st.held_row = None;
+                self.dirty |= topic::VIEW;
+            }
             Grab::Window => self.drop_window(),
             _ => {}
         }
@@ -623,6 +670,10 @@ impl App {
             }
             Grab::Island(..) => {
                 self.shown.held = None;
+                self.dirty |= topic::VIEW;
+            }
+            Grab::Row(_) => {
+                self.st.held_row = None;
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => {
@@ -1305,18 +1356,8 @@ impl App {
                 self.st.sound.muted ^= true;
                 self.volume_shown();
             }
-            Key::Switch(back) => {
-                if self.st.switch.is_empty() {
-                    self.windows();
-                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
-                    self.st.switch = self.switch_all.clone();
-                    self.st.selected = 0;
-                    self.st.drafts.remove(&Field::Filter);
-                    // A quick press switches at once, without showing anything.
-                    self.after(Tick::Switcher, 90);
-                }
-                self.choose(if back { -1 } else { 1 });
-            }
+            Key::Switch(back) => self.switch(back, false),
+            Key::SwitchApp(back) => self.switch(back, true),
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
@@ -1351,6 +1392,31 @@ impl App {
         util::thread("open", move || {
             util::run(program, "", false);
         });
+    }
+    /// One step through the windows; the first one makes the list. `one_app`: only those of the app in front.
+    fn switch(&mut self, back: bool, one_app: bool) {
+        if self.st.switch.is_empty() {
+            self.windows();
+            let front = wins::foreground();
+            let here = util::monitor_at(self.pointer().0, self.pointer().1);
+            let st = &self.st;
+            let all: Vec<smooth_core::switch::Entry> =
+                st.wins.iter().map(|w| smooth_core::switch::Entry { win: w.hwnd, app: st.owner.get(&w.hwnd).cloned().unwrap_or_default(), minimised: w.minimized, here: w.monitor == here }).collect();
+            let app = st.owner.get(&front).cloned();
+            if one_app && app.is_none() {
+                return self.clear_switch();
+            }
+            self.switch_all = smooth_core::switch::list(&all, &st.cfg.switcher, app.as_deref().filter(|_| one_app));
+            if self.switch_all.is_empty() {
+                return self.clear_switch();
+            }
+            self.st.switch = self.switch_all.clone();
+            self.st.selected = smooth_core::switch::start(&self.st.switch, front, back);
+            self.st.drafts.remove(&Field::Filter);
+            // A quick press switches at once, without showing anything.
+            self.after(Tick::Switcher, self.st.cfg.switcher.wait as u64);
+        }
+        self.choose(if back { -1 } else { 1 });
     }
     fn choose(&mut self, by: isize) {
         let n = self.st.switch.len();

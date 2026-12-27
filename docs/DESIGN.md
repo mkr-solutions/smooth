@@ -424,11 +424,51 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
 
+## Minimised windows by name
+
+A small picture of a window says little at the height of the bar, and nothing at all for two documents of the same program. So by default
+a window that waits is the icon of its app and a short title (`tasks::short_title` cuts the name of the app off the end; `views::bar::shortened`
+puts an ellipsis where it would not fit). Pointing at it opens the preview, which is large enough to tell. Pictures are still there to choose
+(`WaitLook`).
+
+## Settings for two kinds of people
+
+`general.advanced` adds pages (`Page::shown`); nothing is hidden from the file. `Config::set_extent` is the short way: just the bar, or
+everything, and `Config::extent` says *own mix* as soon as the five switches behind it disagree.
+
+A list that can be ordered is a list of rows with a key (`List::sortable`: `island:…`, `status:…`, `tile:…`). A row that is
+held moves past the middle of another (`Grab::Row`, `Overlay::rows`), and `Config::reorder` is the one place that knows what the keys
+mean. It is pure and has its tests.
+
+The bar at the top takes its colour from `bar.top_black`, apart from the island. Black from edge to edge is not glass, and it has no shadow
+either way: a shadow under a strip that touches the edge of the screen only darkens the window below (`Glass::flat`). The clock can leave
+the island for the end of the strip (`top_clock`), the island is then a small empty piece of the edge until it has something to say.
+Small islands can go up beside the tray (`bar.up`, `Island::can_rise`): there they are text on the strip, as the status is.
+
+The buttons of the quick settings are a list too (`QuickCfg`, `Tile`): the built-in ones by kind, the user's own with a name and what
+they open. Twelve are shown at most, three rows. What one opens is a command line handed to the shell (`activity::command` splits it; a
+path with spaces that exists is one program).
+
+## Switching windows
+
+`core::switch::list` decides who is in the list: the order of use, with minimised windows where the user wants them, only this screen,
+one window for each app, or only the app in front. The key above Tab is told by its scan code, since every layout calls it something else,
+and only while Alt is down and the switcher is ours. The panel waits `switcher.wait` before it shows, so that a quick press shows nothing.
+
+## Windows of other programs
+
+`windows.borderless` and `windows.corners` are two attributes the window manager lets any program set on any window
+(`DWMWA_BORDER_COLOR`, `DWMWA_WINDOW_CORNER_PREFERENCE`); nothing is put into another program. They are set when the list of windows
+changes, remembered (`App::dressed`), and taken back when Smooth leaves or the setting changes. A test copy that keeps its hands off
+(`SMOOTH_TEST`) never does it. Programs with higher rights refuse, which is fine. Anything that needs code inside the other program is
+left to tools made for that.
+
 ## Trying things
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`,
+  `quick-own`, `settings-arrange`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

@@ -223,6 +223,8 @@ pub struct App {
     pub cornered: Option<(isize, usize)>,
     /// Windows that were minimised a moment ago and whose picture has not set out yet.
     genies: Vec<isize>,
+    /// The windows of other programs that have no line around them or other corners, by our doing.
+    pub dressed: HashMap<isize, (bool, smooth_core::config::CornerLook)>,
     /// The window whose picture is on its way out of the bar, to be brought back when it is there.
     back: Option<isize>,
     /// Whether Windows moved windows itself before we took that over. `None` while we have not.
@@ -367,6 +369,7 @@ impl App {
             revealed: None,
             cornered: None,
             genies: vec![],
+            dressed: HashMap::new(),
             back: None,
             animated: None,
             game: false,
@@ -661,6 +664,7 @@ impl App {
             Tick::Onto => self.held_over(),
             Tick::Windows => {
                 self.windows();
+                self.dress_windows();
                 self.look_around();
             }
             Tick::Passing => {
@@ -1478,6 +1482,7 @@ impl App {
         keys::WIN.store(on && g.win_key, Relaxed);
         let alt_tab = !self.run.trial && g.alt_tab;
         keys::ALT_TAB.store(alt_tab, Relaxed);
+        keys::APP_KEY.store(alt_tab && self.st.cfg.switcher.app_key, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
@@ -2379,6 +2384,13 @@ impl App {
         if now.look.genie != was.look.genie {
             self.own_animation(true);
         }
+        if now.windows != was.windows {
+            self.dress_windows();
+        }
+        if now.bar.up != was.bar.up || now.bar.status != was.bar.status || now.bar.status_hidden != was.bar.status_hidden || now.bar.battery_percent != was.bar.battery_percent {
+            self.dirty |= topic::ALL;
+            self.look_around();
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -2393,6 +2405,7 @@ impl App {
             || was.bar.edge != now.bar.edge
             || was.bar.pill_on_top != now.bar.pill_on_top
             || was.bar.island_black != now.bar.island_black
+            || was.bar.top_black != now.bar.top_black
             || was.bar.top_bar != now.bar.top_bar
             || was.bar.all_screens != now.bar.all_screens
         {
@@ -2405,7 +2418,19 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.island_space, c.bar.top_bar)
+            (
+                g.replace_taskbar,
+                g.win_key,
+                g.alt_tab,
+                g.media_keys,
+                g.clips_key && c.feeds.clipboard,
+                c.home.notifications,
+                c.bar.reserve_space,
+                c.bar.hide,
+                c.bar.island_space,
+                c.bar.top_bar,
+                c.switcher.app_key,
+            )
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2496,6 +2521,7 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        self.undress_windows();
         self.screens.clear();
         self.own_animation(false);
         if !self.run.trial {

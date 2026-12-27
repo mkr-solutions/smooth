@@ -204,9 +204,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "topbar" | "topbar-music" | "topbar-quick" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all" | "topbar-all-music" => {
             st.cfg.bar.pill_on_top = true;
             st.cfg.bar.top_bar = name.starts_with("topbar");
+            if name.starts_with("topbar-all") {
+                // Everything that can be chosen for the bar up there: black, with the clock and the apps on the screen.
+                st.cfg.bar.top_black = true;
+                st.cfg.bar.island_black = true;
+                st.cfg.bar.top_clock = true;
+                st.cfg.bar.top_open = true;
+                st.cfg.bar.top_date = smooth_core::config::DateLook::Long;
+            }
             if name == "topbar-quick" {
                 st.track = None;
                 return Some(vec![What::Quick(Quick::Main)]);
@@ -222,7 +230,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     st.track = None;
                     st.agents = None;
                 }
-                "docked" | "topbar" => {
+                "docked" | "topbar" | "topbar-all" => {
                     st.track = None;
                     st.events.clear();
                     st.own.clear();
@@ -265,7 +273,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
-        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "stack-waiting" | "menu-bin" => {
+        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "stack-waiting" | "stack-shots" | "menu-bin" => {
             let root = r"C:\Windows".to_string();
             for (path, newest) in [(root.clone(), true), (r"C:\Users\Public\Pictures".into(), false)] {
                 st.cfg.bar.add_folder(smooth_core::config::Folder { path, newest });
@@ -278,10 +286,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             };
             st.folder = smooth_core::folder::Listing::new(&path, found, false);
             match name {
-                "stack-bar" | "stack-bin" | "stack-waiting" | "menu-bin" => {
-                    if name == "stack-waiting" {
+                "stack-bar" | "stack-bin" | "stack-waiting" | "stack-shots" | "menu-bin" => {
+                    if name == "stack-waiting" || name == "stack-shots" {
                         // Windows that were put away wait next to the folders.
                         st.cfg.bar.set_minimised(true);
+                        if name == "stack-shots" {
+                            st.cfg.bar.minimised_as = smooth_core::config::WaitLook::Pictures;
+                        }
                         for w in st.wins.iter_mut().filter(|w| [21, 42, 62].contains(&w.hwnd)) {
                             w.minimized = true;
                         }
@@ -299,6 +310,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "quick" => What::Quick(Quick::Main),
+        "quick-own" => {
+            // All twelve, two of them the user's own.
+            for t in st.cfg.quick.tiles.iter_mut() {
+                t.on = true;
+            }
+            st.cfg.quick.tiles.truncate(10);
+            st.cfg.quick.add("Router", "http://192.168.1.1");
+            st.cfg.quick.add("Backup", "backup.cmd");
+            What::Quick(Quick::Main)
+        }
         "tray-quick" | "tray-pins" | "tray-bar" => {
             for (id, label) in [
                 ("Microsoft.Windows.Explorer", "Explorer"),
@@ -362,7 +383,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 END.set(true);
                 What::Settings(Page::General)
             }
-            Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("settings", "own")) => {
+                // A button of the user's own, as the page for them shows it.
+                st.cfg.general.advanced = true;
+                st.cfg.quick.add("Router", "http://192.168.1.1");
+                END.set(true);
+                What::Settings(Page::Quick)
+            }
+            Some(("settings", p)) => {
+                let p = page(p)?;
+                st.cfg.general.advanced = p.advanced();
+                if p == Page::Top {
+                    st.cfg.bar.pill_on_top = true;
+                    st.cfg.bar.top_bar = true;
+                }
+                What::Settings(p)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -544,12 +580,19 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, w: &What, r: Rect, radius: f32) {
-    let black = st.black(w);
-    let pal = st.pal_if(black);
+    shadow(p, st, r, radius);
+    flat_glass(p, st, w, r, radius);
+}
+fn shadow(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
+}
+/// Glass that is a part of the screen and casts no shadow.
+fn flat_glass(p: &mut Painter, st: &State, w: &What, r: Rect, radius: f32) {
+    let black = st.black(w);
+    let pal = st.pal_if(black);
     p.fill_gradient(r, radius, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
     if black {
         return p.stroke(r, radius, 1.0, pal.rim);
@@ -634,7 +677,11 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 if st.ledge() {
-                    glass(p, st, &What::Island(Island::Status), rect(-6.0, -layout::DOCK, ctx.w + 12.0, layout::TOP + layout::DOCK), 0.0);
+                    // The bar at the top: glass or black from side to side, with no shadow under it.
+                    let pal = st.pal_if(st.cfg.bar.top_black);
+                    let r = rect(-6.0, -layout::DOCK, ctx.w + 12.0, layout::TOP + layout::DOCK);
+                    p.fill_gradient(r, 0.0, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
+                    p.stroke(r, 0.0, 1.0, pal.rim);
                 }
                 for (i, r) in all {
                     let what = What::Island(i);
@@ -644,8 +691,12 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                         continue;
                     }
                     if st.edge_of(i) == Edge::Top && st.docked() {
-                        // Its glass goes on beyond the edge.
-                        glass(p, st, &what, rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
+                        // Its glass goes on beyond the edge. Within the bar up there it casts no shadow.
+                        let (q, radius) = (rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
+                        match st.in_ledge(i, r.h) {
+                            true => flat_glass(p, st, &what, q, radius),
+                            false => glass(p, st, &what, q, radius),
+                        }
                         view(p, st, ctx, &what, r);
                         continue;
                     }

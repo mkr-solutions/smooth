@@ -62,17 +62,23 @@ pub fn draw(ui: &mut Ui) {
         let on = i == st.selected;
         if on {
             ui.out.ring = Some((r, 16.0));
+            ui.p.fill(r, 16.0, c.card);
         }
-        let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
+        // With one for each app it stands for the app, not for this window of it.
+        let name = if st.cfg.switcher.per_app && !id.is_empty() { st.app_name(&id) } else { win.title.clone() };
+        let s = ui.spot(r, &name, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
+        ui.picture(&IconRef::App(id.clone()), t.cut_left(20.0).center(19.0, 19.0));
         t.cut_left(7.0);
         if i < 9 {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }
-        ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        if win.minimized {
+            ui.p.icon(g::DOWN, t.cut_right(18.0), 10.0, c.faint);
+        }
+        ui.text(&name, t, 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.p.fill(shot, 11.0, c.card);
         if win.minimized {

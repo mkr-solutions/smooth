@@ -277,20 +277,41 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Folders => return folders(f, st, ctx),
         Island::Front => {
-            let Some((id, name)) = st.front() else { return };
             f.gap(12.0);
-            f.add(17.0, |ui, r| {
-                let draw = match ui.st.icon(id) {
-                    Some(b) => Drawn::Icon(b, 1.0),
-                    None => Drawn::Letter(name.clone()),
-                };
-                ui.out.sprites.push(Sprite { key: format!("front:{id}"), r: r.center(17.0, 17.0), draw, magnify: false });
-            });
-            f.gap(8.0);
-            // A name however long does not push the pill aside.
-            let w = f.sh.measure(&name, 13.0, 600, None).0.min(200.0).ceil() + 1.0;
-            f.add(w, |ui, r| ui.text(&name, r, 13.0, 600, c.text));
-            f.gap(13.0);
+            if let Some((id, name)) = st.front() {
+                f.add(17.0, |ui, r| {
+                    let draw = match ui.st.icon(id) {
+                        Some(b) => Drawn::Icon(b, 1.0),
+                        None => Drawn::Letter(name.clone()),
+                    };
+                    ui.out.sprites.push(Sprite { key: format!("front:{id}"), r: r.center(17.0, 17.0), draw, magnify: false });
+                });
+                f.gap(8.0);
+                // A name however long does not push the pill aside.
+                let w = f.sh.measure(&name, 13.0, 600, None).0.min(200.0).ceil() + 1.0;
+                f.add(w, |ui, r| ui.text(&name, r, 13.0, 600, c.text));
+                f.gap(13.0);
+            }
+            if st.cfg.bar.top_open {
+                // What else is on the screen: a click brings it to the front.
+                let open = st.open_on(ctx.monitor);
+                if !open.is_empty() && st.front().is_some() {
+                    f.add(1.0, |ui, r| ui.p.fill(r.center(1.0, 14.0), 0.0, c.line));
+                    f.gap(9.0);
+                }
+                for t in &open {
+                    f.add(26.0, |ui, r| {
+                        let Face { name, act, menu, draw } = face(st, t);
+                        let s = ui.spot(r.inset(1.0, 5.0), &name, 8.0, act);
+                        s.alt = Act::Open(What::Menu(menu));
+                        s.tip = Some(name);
+                        ui.out.sprites.push(Sprite { key: format!("open:{}", t.id), r: r.center(17.0, 17.0), draw, magnify: false });
+                    });
+                }
+                if !open.is_empty() {
+                    f.gap(7.0);
+                }
+            }
             return;
         }
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
@@ -309,42 +330,96 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
-                });
+            use smooth_core::config::StatusItem as S;
+            let shown: Vec<S> = st.cfg.bar.status.iter().copied().filter(|i| st.cfg.bar.status_shows(*i)).collect();
+            let mut at = 0;
+            while at < shown.len() {
+                match shown[at] {
+                    S::Weather => {
+                        if let Some(w) = &st.weather {
+                            chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                                f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                                f.gap(5.0);
+                                f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                            });
+                        }
+                    }
+                    S::Clock => {
+                        let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+                        chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+                            // A docked pill has the time, so here is the day alone, unless the clock is to be here.
+                            let clock = !st.docked() || !st.pill_clock();
+                            let date = match st.cfg.bar.top_date {
+                                _ if !st.ledge() => Some(format!("{} {}", weekday_short(day.weekday()), day.d)),
+                                smooth_core::config::DateLook::Day => Some(format!("{} {}", weekday_short(day.weekday()), day.d)),
+                                smooth_core::config::DateLook::Long => Some(smooth_core::i18n::long_date(day)),
+                                smooth_core::config::DateLook::Off => None,
+                            };
+                            match &date {
+                                Some(d) => f.text(d, 13.0, 400, if clock { c.dim } else { c.text }),
+                                // Something has to be there to open Home with.
+                                None if !clock => f.icon(g::CALENDAR, 14.0, c.text),
+                                None => {}
+                            }
+                            if clock {
+                                if date.is_some() {
+                                    f.gap(7.0);
+                                }
+                                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                            }
+                        });
+                    }
+                    _ => {
+                        // Those that open the quick settings stand together, as far as they follow each other.
+                        let n = shown[at..].iter().take_while(|i| i.quick()).count();
+                        let group = &shown[at..at + n];
+                        at += n - 1;
+                        let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
+                        chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                            let mut first = true;
+                            let mut gap = |f: &mut Flow, w: f32| {
+                                if !std::mem::take(&mut first) {
+                                    f.gap(w);
+                                }
+                            };
+                            if !st.in_use.microphone.is_empty() {
+                                gap(f, 7.0);
+                                f.icon(g::MIC, 13.0, c.warn);
+                            }
+                            if !st.in_use.camera.is_empty() {
+                                gap(f, 7.0);
+                                f.icon(g::CAMERA, 13.0, c.good);
+                            }
+                            for i in group {
+                                match i {
+                                    S::Network => {
+                                        gap(f, 8.0);
+                                        f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
+                                    }
+                                    S::Sound => {
+                                        gap(f, 8.0);
+                                        f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                                    }
+                                    _ => {
+                                        let Some(b) = &st.battery else { continue };
+                                        gap(f, 8.0);
+                                        f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+                                        if st.cfg.bar.battery_percent {
+                                            f.gap(3.0);
+                                            f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
+                                        }
+                                    }
+                                }
+                            }
+                            if first {
+                                // A desktop without a battery, and nothing else was asked for.
+                                f.icon(g::SETTINGS, 14.0, c.text);
+                            }
+                        });
+                    }
+                }
+                at += 1;
             }
-            let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
-                    f.gap(7.0);
-                }
-                if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 13.0, c.good);
-                    f.gap(7.0);
-                }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-                if let Some(b) = &st.battery {
-                    f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
-                    f.gap(3.0);
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
-                }
-            });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                // A docked pill has the time, so here is the day alone.
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, if st.docked() { c.text } else { c.dim });
-                if !st.docked() {
-                    f.gap(7.0);
-                    f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
-                }
-            });
             f.gap(6.0);
             return;
         }
@@ -565,6 +640,30 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
 /// How wide a minimised window is on the bar, and how large its picture is at most.
 const SHELF: f32 = 54.0;
 const SHOT: (f32, f32) = (46.0, 30.0);
+/// As much of a text as fits into a width, with an ellipsis for the rest, and how wide that is.
+fn shortened(sh: &Shared, s: &str, size: f32, weight: u16, most: f32) -> (String, f32) {
+    let wide = |t: &str| sh.measure(t, size, weight, None).0.ceil() + 1.0;
+    if wide(s) <= most {
+        return (s.to_string(), wide(s));
+    }
+    let all: Vec<char> = s.chars().collect();
+    let cut = |n: usize| all[..n].iter().collect::<String>().trim_end().to_string() + "…";
+    // The longest beginning that fits.
+    let (mut lo, mut hi) = (1, all.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        match wide(&cut(mid)) <= most {
+            true => lo = mid,
+            false => hi = mid - 1,
+        }
+    }
+    let t = cut(lo);
+    let w = wide(&t);
+    (t, w)
+}
+
+/// How wide the name of a minimised window is at most.
+const NAME: f32 = 96.0;
 /// How large the icon of its app is in front of such a picture.
 const BADGE: f32 = 20.0;
 
@@ -575,6 +674,7 @@ fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
         return;
     }
     let icon = st.cfg.bar.icon_size;
+    let c = f.c;
     f.gap(5.0);
     for x in all {
         f.add(SLOT, |ui, r| {
@@ -592,7 +692,23 @@ fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.out.sprites.push(Sprite { key: x.path.clone(), r: r.center(icon, icon), draw, magnify: false });
         });
     }
-    for w in waiting {
+    let names = st.cfg.bar.minimised_as == smooth_core::config::WaitLook::Names;
+    for w in waiting.iter().filter(|_| names) {
+        // The icon of its app and what it is called. Its picture comes when the pointer stays, large enough to see.
+        let app = st.owner.get(&w.hwnd);
+        let name = smooth_core::tasks::short_title(&w.title, &app.map(|id| st.app_name(id)).unwrap_or_default());
+        let (name, wide) = shortened(f.sh, &name, 12.5, 400, NAME);
+        f.add(8.0 + 20.0 + 6.0 + wide + 9.0, |ui, r| {
+            let s = ui.spot(r.inset(1.0, 4.0), &w.title, 10.0, Act::Window(w.hwnd));
+            s.tip = Some(w.title.clone());
+            if let Some(id) = app {
+                s.alt = Act::Open(What::Menu(Menu::App(id.clone())));
+                ui.picture(&IconRef::App(id.clone()), rect(r.x + 8.0, r.cy() - 10.0, 20.0, 20.0));
+            }
+            ui.text(&name, rect(r.x + 34.0, r.y, wide, r.h), 12.5, 400, c.dim);
+        });
+    }
+    for w in waiting.iter().filter(|_| !names) {
         f.add(SHELF, |ui, r| {
             let s = ui.spot(r.center(SHELF - 4.0, 34.0), &w.title, 9.0, Act::Window(w.hwnd));
             s.tip = Some(w.title.clone());
@@ -669,7 +785,11 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
-    let clock = |f: &mut Flow| f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+    // With the clock at the end of the bar up there, the middle of the island is empty like a notch.
+    let clock = |f: &mut Flow| match st.pill_clock() {
+        true => f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text),
+        false => f.gap(18.0),
+    };
     // Up there it is the clock of the screen. One small thing may stand on either side of it, both sides as wide, so that
     // the clock stays in the middle.
     match st.pill() {

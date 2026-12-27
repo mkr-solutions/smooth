@@ -55,7 +55,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + tiles_height(st) + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
@@ -210,7 +210,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     toggle.tip = Some(label.into());
 
     // Use the tile area so the volume control and the tray stay under the pointer.
-    let mut tiles = a.cut_top(152.0);
+    let mut tiles = a.cut_top(tiles_height(st));
     if st.mixer {
         ui.text(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         tiles.cut_bottom(12.0);
@@ -248,27 +248,56 @@ fn main(ui: &mut Ui, mut a: Rect) {
     }
 }
 
-fn shortcuts(ui: &mut Ui, mut a: Rect) {
-    let (st, c) = (ui.st, ui.c);
-    let focus = st.timer.as_ref().is_some_and(|t| t.focus);
-    let tiles: [(char, &str, Option<bool>, Act); 8] = [
-        (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
-        (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
-        (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
+/// How high the small buttons are together, with the room under them. The mixer takes their place, and needs some.
+fn tiles_height(st: &State) -> f32 {
+    let rows = st.cfg.quick.shown().count().div_ceil(4) as f32;
+    let h = if rows > 0.0 { rows * 66.0 + (rows - 1.0) * 8.0 + 12.0 } else { 0.0 };
+    if st.mixer {
+        h.max(152.0)
+    } else {
+        h
+    }
+}
+
+/// One of the small buttons: its picture, what it is called, whether it is on, and what it does.
+pub fn tile(st: &State, c: &smooth_core::color::Palette, t: &smooth_core::config::Tile) -> (char, String, Option<bool>, Act) {
+    use smooth_core::config::TileKind as K;
+    let url = |u: &str| Act::Url(u.into());
+    let (gl, label, on, act): (char, &str, Option<bool>, Act) = match t.kind {
+        K::Quiet => (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
+        K::Focus => {
+            let focus = st.timer.as_ref().is_some_and(|t| t.focus);
+            (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus })
+        }
+        K::Theme => (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
             let dark = c.dark;
             Act::Set(Rc::new(move |c| c.look.theme = if dark { smooth_core::config::Theme::Light } else { smooth_core::config::Theme::Dark }))
         }),
-        (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
-        (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
-        (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
-        (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
-        (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
-    ];
+        K::Screenshot => (g::PICTURE, tr("Screenshot"), None, url("ms-screenclip:")),
+        K::Picker => (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
+        K::NightLight => (g::NIGHT, tr("Night light"), None, url("ms-settings:nightlight")),
+        K::Cast => (g::CAST, tr("Cast"), None, url("ms-settings-connectabledevices:devicediscovery")),
+        K::Access => (g::ACCESS, tr("Accessibility"), None, url("ms-settings:easeofaccess")),
+        K::Display => (g::SCREEN, tr("Display"), None, url("ms-settings:display")),
+        K::Hotspot => (g::NETWORK, tr("Hotspot"), None, url("ms-settings:network-mobilehotspot")),
+        K::Airplane => (g::PLANE, tr("Flight mode"), None, url("ms-settings:network-airplanemode")),
+        K::TaskManager => (g::CPU, tr("Task Manager"), None, Act::Run("taskmgr.exe".into())),
+        K::Own => {
+            let gl = if t.run.contains("://") || t.run.starts_with("ms-") { g::GLOBE } else { g::WINDOW };
+            return (gl, t.name.clone(), None, Act::Run(t.run.clone()));
+        }
+    };
+    (gl, label.to_string(), on, act)
+}
+
+fn shortcuts(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let tiles: Vec<_> = st.cfg.quick.shown().map(|t| tile(st, &c, t)).collect();
     let mut it = tiles.into_iter();
-    for _ in 0..2 {
+    while it.len() > 0 {
         for r in a.cut_top(66.0).columns(4, 8.0) {
             if let Some((gl, l, on, act)) = it.next() {
-                small(ui, r, gl, l, on, act);
+                small(ui, r, gl, &l, on, act);
             }
         }
         a.cut_top(8.0);

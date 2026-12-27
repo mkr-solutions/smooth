@@ -30,6 +30,10 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
+        Page::Top => (g::SCREEN, tr("Bar at the top")),
+        Page::Arrange => (g::MORE, tr("Arrangement")),
+        Page::Quick => (g::SPEED, tr("Quick settings")),
+        Page::Windows => (g::WINDOW, tr("Windows and switching")),
     }
 }
 
@@ -43,8 +47,15 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+    // Everything there is to set is for those who ask for it.
+    let advanced = ui.st.cfg.general.advanced;
+    let low = nav.cut_bottom(36.0);
+    ui.text(tr("Advanced settings"), low.inset(11.0, 0.0), 12.5, 400, c.dim);
+    ui.toggle(low, 6.0, 12.0, advanced, tr("Advanced settings"), Act::Set(Rc::new(|c| c.general.advanced ^= true)));
+    let pages: Vec<Page> = Page::shown(advanced).collect();
+    let each = (nav.h / pages.len() as f32).min(40.0);
+    for x in pages {
+        let r = nav.cut_top(each).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -129,7 +140,10 @@ impl List<'_, '_, '_> {
     }
     fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        // Most of the row at the most. Where there is nothing under the title, all that the title leaves.
+        let room = self.a.w - 2.0 * ROW_PAD;
+        let most = if sub.is_empty() { (room - self.ui.p.measure(title, 13.5, 400) - 22.0).max(room * 0.62) } else { room * 0.62 };
+        let w = (w * items.len() as f32).min(most);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
@@ -161,6 +175,55 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// A row that is dragged up or down among those of its list. `key` says which list and which row, as
+    /// `Config::reorder` reads it. At its end a switch, or a button that takes it away, or both.
+    fn sortable(&mut self, key: String, title: &str, switch: Option<(bool, Act)>, remove: Option<Act>) {
+        let r = self.a.cut_top(46.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        let held = self.ui.st.held_row.as_deref() == Some(key.as_str());
+        self.ui.p.fill(r, ROW_RADIUS, if held { c.track } else { c.card });
+        // Six dots to take it by.
+        for (dx, dy) in [(0.0, -5.0), (0.0, 0.0), (0.0, 5.0), (5.0, -5.0), (5.0, 0.0), (5.0, 5.0)] {
+            self.ui.p.circle(r.x + ROW_PAD + dx, r.cy() + dy, 1.3, if held { c.text } else { c.faint });
+        }
+        let mut q = rect(r.x + ROW_PAD + 20.0, r.y, r.w - ROW_PAD * 2.0 - 20.0, r.h);
+        let s = self.ui.spot(r, title, ROW_RADIUS, Act::None);
+        s.drag = Some(key);
+        s.detail = tr("Drag to move").into();
+        s.glow = None;
+        if let Some((on, act)) = switch {
+            self.ui.toggle(rect(r.right() - 74.0, r.y, 74.0, r.h), ROW_PAD, ROW_RADIUS, on, title, act);
+            q.cut_right(58.0);
+        }
+        if let Some(act) = remove {
+            self.ui.icon_button(q.cut_right(32.0).center(30.0, 30.0), g::DELETE, tr("Remove"), act).detail = title.into();
+        }
+        self.ui.text(title, q, 13.5, 400, c.text);
+    }
+    /// Two fields side by side and a button that makes something of what is in them.
+    fn pair(&mut self, a: (Field, &str), b: (Field, &str), label: &str, act: Act) {
+        let r = self.a.cut_top(50.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let mut q = r.inset(ROW_PAD, 0.0);
+        let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
+        self.ui.button(q.cut_right(w).center(w, 32.0), None, label, Kind::Normal, act);
+        q.cut_right(10.0);
+        let first = q.cut_left((q.w - 10.0) * 0.36);
+        q.cut_left(10.0);
+        for ((f, hint), at) in [(a, first), (b, q)] {
+            self.ui.field(rect(at.x, at.cy() - 17.0, at.w, 34.0), f, hint, None, 13.0);
+            if let Some(s) = self.ui.out.spots.last_mut() {
+                s.detail = hint.into();
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -185,6 +248,16 @@ pub fn corner_name(c: Corner) -> &'static str {
         Corner::Windows => tr("All windows"),
         Corner::Start => tr("Start"),
         Corner::Lock => tr("Lock"),
+    }
+}
+
+pub fn status_name(i: StatusItem) -> &'static str {
+    match i {
+        StatusItem::Weather => tr("Weather"),
+        StatusItem::Network => tr("Network"),
+        StatusItem::Sound => tr("Sound"),
+        StatusItem::Battery => tr("Battery"),
+        StatusItem::Clock => tr("Date and time"),
     }
 }
 
@@ -213,6 +286,18 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::General => {
+            l.section(tr("How much of the desktop"));
+            let extent = cfg.extent();
+            let set = |e: Extent| Act::Set(Rc::new(move |c: &mut Config| c.set_extent(e)));
+            l.choose(
+                tr("Smooth is"),
+                tr("The bar alone, or the whole desktop"),
+                &[
+                    (tr("Just the bar").to_string(), extent == Extent::Pills, set(Extent::Pills)),
+                    (tr("Everything").to_string(), extent == Extent::All, set(Extent::All)),
+                    (tr("Your own mix").to_string(), extent == Extent::Own, set(Extent::Own)),
+                ],
+            );
             l.section(tr("Basics"));
             let all = smooth_core::i18n::locales();
             let label = smooth_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
@@ -240,6 +325,116 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("Push the pointer into a corner of the screen and this happens. Not over anything that is full screen."));
+        }
+        Page::Arrange => {
+            l.section(tr("Islands on the bar"));
+            l.note(tr("Drag a row to where it should be. On the bar itself the islands can be dragged too."));
+            for i in cfg.bar.order.iter().copied().filter(|i| *i != Island::Front && (!i.collects() || cfg.bar.shows(*i))) {
+                let on = cfg.bar.shows(i);
+                let switch = i.can_hide().then(|| (on, Act::Set(Rc::new(move |c: &mut Config| c.bar.show(i, !on)))));
+                l.sortable(format!("island:{i:?}"), island_name(i), switch, None);
+            }
+            let more: Vec<Island> = Island::ALL.iter().copied().filter(|i| i.can_hide() && !cfg.bar.order.contains(i)).collect();
+            if !more.is_empty() {
+                l.section(tr("More islands"));
+                for i in more {
+                    l.switch(island_name(i), "", false, Act::Set(Rc::new(move |c| c.bar.show(i, true))));
+                }
+            }
+            if st.ledge() {
+                l.section(tr("In the bar at the top"));
+                l.note(tr("Small islands can stand up there, next to the tray, instead of in the row."));
+                for i in cfg.bar.order.iter().copied().filter(|i| i.can_rise() && cfg.bar.shows(*i) && (!i.collects() || st.on_bar(*i))) {
+                    let on = cfg.bar.up.contains(&i);
+                    l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.bar.rise(i, !on))));
+                }
+            }
+            l.section(tr("Clock and status"));
+            for i in cfg.bar.status.iter().copied() {
+                let on = cfg.bar.status_shows(i);
+                l.sortable(format!("status:{i:?}"), status_name(i), Some((on, Act::Set(Rc::new(move |c: &mut Config| c.bar.status_show(i, !on))))), None);
+            }
+            l.toggle(tr("Battery in numbers"), tr("How full it is, next to its picture"), cfg.bar.battery_percent, |c| c.bar.battery_percent ^= true);
+        }
+        Page::Quick => {
+            l.section(tr("Buttons"));
+            l.note(tr("Drag a row to where it should be. The first twelve that are on are shown."));
+            let pal = l.ui.c;
+            for (n, t) in cfg.quick.tiles.iter().enumerate() {
+                let name = super::quick::tile(st, &pal, t).1;
+                let name = if t.kind == TileKind::Theme { tr("Dark or light").to_string() } else { name };
+                let on = t.on;
+                let own = t.kind == TileKind::Own;
+                let switch = Act::Set(Rc::new(move |c: &mut Config| c.quick.tiles.iter_mut().skip(n).take(1).for_each(|t| t.on = !on)));
+                let remove = own.then(|| {
+                    Act::Set(Rc::new(move |c: &mut Config| {
+                        if c.quick.tiles.get(n).is_some_and(|t| t.kind == TileKind::Own) {
+                            c.quick.tiles.remove(n);
+                        }
+                    }))
+                });
+                l.sortable(format!("tile:{n}"), &name, Some((on, switch)), remove);
+            }
+            l.section(tr("A button of your own"));
+            l.pair((Field::TileName, tr("Name")), (Field::TileRun, tr("Program, file or address")), tr("Add"), Act::AddTile);
+            l.note(tr("It opens a program, a file, a folder or an address: notepad.exe, https://example.com"));
+        }
+        Page::Windows => {
+            l.section(tr("Switching with Alt+Tab"));
+            if !cfg.general.alt_tab {
+                l.note(tr("Windows does the switching now. Smooth takes it over under Shortcuts."));
+            }
+            l.pick(
+                tr("Minimised windows"),
+                "",
+                picks!(cfg.switcher.minimised, switcher.minimised; tr("Shown") => Minimised::Show, tr("At the end") => Minimised::Last, tr("Left out") => Minimised::Hide),
+            );
+            l.toggle(tr("Only this screen"), tr("The windows of the screen the pointer is on"), cfg.switcher.this_screen, |c| c.switcher.this_screen ^= true);
+            l.toggle(tr("One for each app"), tr("Its window that was used last"), cfg.switcher.per_app, |c| c.switcher.per_app ^= true);
+            l.toggle(tr("Key above Tab"), tr("With Alt, through the windows of the app in front"), cfg.switcher.app_key, |c| c.switcher.app_key ^= true);
+            l.pick(tr("The windows show"), tr("A quick press only switches"), picks!(cfg.switcher.wait, switcher.wait; tr("At once") => 0, tr("Soon") => 90, tr("Late") => 250));
+            l.section(tr("Windows of other programs"));
+            l.toggle(tr("No line around windows"), tr("Windows 11 draws a thin one around each"), cfg.windows.borderless, |c| c.windows.borderless ^= true);
+            l.pick(
+                tr("Corners"),
+                "",
+                picks!(cfg.windows.corners, windows.corners; "Windows" => CornerLook::Windows, tr("Round") => CornerLook::Round, tr("Small") => CornerLook::Small, tr("Square") => CornerLook::Square),
+            );
+            l.field(tr("Leave a program alone"), tr("The name of its file, then Enter"), Field::Except, "game.exe");
+            for (n, e) in cfg.windows.except.iter().enumerate() {
+                let w = l.ui.p.measure(tr("Remove"), 13.0, 600) + 32.0;
+                if let Some(q) = l.row(e, "", w) {
+                    let act = Act::Set(Rc::new(move |c: &mut Config| {
+                        if n < c.windows.except.len() {
+                            c.windows.except.remove(n);
+                        }
+                    }));
+                    l.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, tr("Remove"), Kind::Normal, act).detail = e.clone();
+                }
+            }
+            l.note(tr("Programs that run as administrator keep their look. When Smooth ends, every window is as Windows made it."));
+        }
+        Page::Top => {
+            if !st.ledge() {
+                l.note(tr("There is no bar at the top yet. Switch it on here, or under Bar."));
+                l.toggle(tr("Bar at the top"), tr("The app in front, the tray and the status are up there too, and windows start below"), cfg.bar.top_bar && st.docked(), |c| {
+                    c.bar.edge = Edge::Bottom;
+                    c.bar.pill_on_top = true;
+                    c.bar.top_bar = true;
+                });
+                return;
+            }
+            l.section(tr("Look"));
+            l.toggle(tr("Black bar"), tr("Black from side to side, not glass"), cfg.bar.top_black, |c| c.bar.top_black ^= true);
+            l.toggle(tr("Black island"), tr("Black like the edge of the screen, not glass"), cfg.bar.island_black, |c| c.bar.island_black ^= true);
+            l.section(tr("Clock"));
+            l.toggle(tr("Clock in the bar"), tr("At its end, and the island in the middle has none"), cfg.bar.top_clock, |c| c.bar.top_clock ^= true);
+            let day = smooth_core::date::Date::of(st.now);
+            let short = format!("{} {}", smooth_core::i18n::weekday_short(day.weekday()), day.d);
+            let long = smooth_core::i18n::long_date(day);
+            l.pick(tr("Date"), "", picks!(cfg.bar.top_date, bar.top_date; &short => DateLook::Day, &long => DateLook::Long, tr("Off") => DateLook::Off));
+            l.section(tr("Apps"));
+            l.toggle(tr("Apps on the screen"), tr("Next to the app in front, as icons. A click brings one to the front"), cfg.bar.top_open, |c| c.bar.top_open ^= true);
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -321,7 +516,22 @@ fn rows(l: &mut List, p: Page) {
                 l.button(smooth_core::folder::name(&f.path), &f.path, tr("Remove"), Act::Set(Rc::new(move |c| c.bar.remove_folder(&k))));
             }
             l.section(tr("Apps"));
-            l.toggle(tr("Minimised windows as pictures"), tr("They wait next to the folders, and a click brings one back"), cfg.bar.minimised, |c| c.bar.set_minimised(!c.bar.minimised));
+            let waits = |on: bool, look: WaitLook| {
+                Act::Set(Rc::new(move |c: &mut Config| {
+                    c.bar.set_minimised(on);
+                    c.bar.minimised_as = look;
+                }))
+            };
+            let (on, look) = (cfg.bar.minimised, cfg.bar.minimised_as);
+            l.choose(
+                tr("Minimised windows"),
+                tr("They wait next to the folders, and a click brings one back"),
+                &[
+                    (tr("Off").to_string(), !on, waits(false, look)),
+                    (tr("Names").to_string(), on && look == WaitLook::Names, waits(true, WaitLook::Names)),
+                    (tr("Pictures").to_string(), on && look == WaitLook::Pictures, waits(true, WaitLook::Pictures)),
+                ],
+            );
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;

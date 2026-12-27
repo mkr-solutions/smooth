@@ -53,7 +53,10 @@ Launchpad on a Mac; typing still searches.
 
 *Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac, and come back out of it.
 
-**Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
+**Alt+Tab** shows live windows, the one used last first. A quick press only switches and shows nothing. Type to filter, press a number to
+jump, Delete to close, and with Alt the key above Tab goes through the windows of the app in front. Under *Settings → Windows and switching*:
+whether minimised windows are among them, at the end or left out, only the windows of this screen, one window for each app, and how soon the
+windows show.
 
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
 quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
@@ -119,7 +122,7 @@ edge to themselves. *Settings → Bar → Come out over full-screen apps* turns 
 in it: files open, folders open in place, and anything can be dragged from there into another program. Right-click the folder to see the newest
 first (Downloads begins that way), to give it an icon of its own, or to take it off the bar. Drag folders to arrange them, and out of their
 island to move all of them along the bar. *Downloads* is one click away there, minimised windows can wait
-there as small pictures of themselves behind the icon of their app (*Settings → Bar → Apps*), and the **Recycle Bin** can stand at the end: drop files on it to
+there by name, the icon of their app and a short title, or as small pictures of themselves (*Settings → Bar → Minimised windows*), and the **Recycle Bin** can stand at the end: drop files on it to
 throw them away, right-click it to empty it (Windows asks first).
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
@@ -131,6 +134,20 @@ Click it to show the desktop and click again to bring your windows back. Drag it
 To keep a notification-area icon on the bar, open quick settings and choose *Pin icons* beside *In the background*.
 You can also use *Settings → Bar → Tray icons*. Pinned icons appear together while their apps are running.
 Drag the group to move it. When space runs out, select the count to see the rest in quick settings.
+
+## Making it yours
+
+*Settings → General → Smooth is* says how much of the desktop it takes: just the bar, or everything (Start, the window switcher, the bar at the
+top with the island), or your own mix. The settings are short to begin with. *Advanced settings*, at the bottom of their list, adds the pages for
+those who like to tinker:
+
+- **Bar at the top**: black from edge to edge or glass, the clock at its end instead of in the island, the date short, long or not at all,
+  and the apps that are on the screen next to the one in front.
+- **Arrangement**: drag the rows to order the islands and switch each on or off; small islands (memory, processor, disks, network, limits,
+  GitHub, screen time) can stand in the bar at the top instead; what the status shows, and in which order; the battery in numbers.
+- **Quick settings**: which buttons there are, in which order, and buttons of your own that open a program, a file, a folder or an address.
+- **Windows and switching**: how Alt+Tab behaves, no line around the windows of other programs, and their corners round, small or square,
+  with a list of programs to leave alone. Programs that run as administrator keep their look, and when Smooth ends every window is as Windows made it.
 
 ## Your taskbar always comes back
 
@@ -170,7 +187,7 @@ Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, Dece
 
 | | |
 |---|---|
-| Program file | 4.2 MB, nothing beside it |
+| Program file | 5.0 MB, nothing beside it |
 | From starting it to seeing the bar | 120–150 ms |
 | Private memory, one 1080p screen | 25 MB; 36 MB after Start has shown its apps |
 | Private memory, three screens | 37 MB |
@@ -217,6 +234,8 @@ can put a limit on the bar:
 may be left out. For several accounts, give a list of these, or `{"accounts": [...]}`. The file is read again every few minutes.
 
 ## Known limits
+
+- See-through windows of other programs and a restyled Settings app need code inside those programs. Smooth does not go there; that stays with Windhawk.
 
 - Virtual desktops and Win+Tab stay with Windows.
 - Night light and casting have no public interface, so those tiles open the page Windows has for them.
