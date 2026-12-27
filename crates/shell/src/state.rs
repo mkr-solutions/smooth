@@ -479,6 +479,8 @@ pub struct State {
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
+    /// Apps whose icon comes from the set the user has chosen: the app, and the file of its drawing.
+    pub pack: HashMap<String, String>,
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
@@ -587,6 +589,7 @@ impl State {
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
+            pack: HashMap::new(),
             wanted: Default::default(),
             track: None,
             players: vec![],
@@ -792,6 +795,8 @@ impl State {
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
+        // From the set of icons, where it has one for this app.
+        let key = self.pack.get(key).map_or(key, |p| p.as_str());
         let icons = self.icons.borrow();
         match icons.get(key) {
             Some(i) => i.clone(),

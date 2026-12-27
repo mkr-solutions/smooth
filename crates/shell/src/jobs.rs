@@ -76,6 +76,8 @@ pub enum Msg {
     Listed(Listing),
     /// How many things are in the Recycle Bin.
     Bin(Option<u64>),
+    /// The set of icons, and for which apps it has one: the app and the file of its drawing.
+    Pack(String, Vec<(String, String)>),
     /// The last line of one of the user's scripts: which start of them, which script, the line.
     Script(u64, usize, String),
     /// The files that are on their way into Downloads, and how large each is by now.
@@ -113,6 +115,63 @@ impl Link {
         let me = Mutex::new(self.clone());
         Arc::new(move |v| me.lock().unwrap().send(wrap(v)))
     }
+}
+
+/// Find the icon of each app in a set: in the folder where they are kept, or else where its makers have it. `apps`: what
+/// it is known by, what it is called, and its program. What a set does not have is remembered, and not asked for again.
+pub fn icon_pack(link: &Link, id: String, apps: Vec<(String, String, String)>) {
+    use smooth_core::iconpack;
+    let link = link.clone();
+    thread("icons", move || {
+        let Some(pack) = iconpack::find(&id) else { return };
+        let dir = data_dir().join("icons").join(pack.id);
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let fetch = |name: &str| -> Result<String, bool> {
+            let get = |n: &str| os::web::fetch(&iconpack::url(pack, n).ok_or(true)?, 512 * 1024, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| os::web::missing(&e));
+            let body = get(name)?;
+            // One icon may stand for another one, once.
+            let body = match iconpack::link(&body) {
+                Some(other) => get(other)?,
+                None => body,
+            };
+            if iconpack::is_svg(&body) {
+                Ok(body)
+            } else {
+                Err(true)
+            }
+        };
+        let mut found = vec![];
+        'apps: for (app, name, exe) in apps {
+            for n in iconpack::names(&name, &exe) {
+                let file = dir.join(format!("{n}.svg"));
+                if file.is_file() {
+                    found.push((app, file.to_string_lossy().into_owned()));
+                    continue 'apps;
+                }
+                let none = dir.join(format!("{n}.none"));
+                if none.is_file() {
+                    continue;
+                }
+                match fetch(&n) {
+                    Ok(text) => {
+                        if std::fs::write(&file, text).is_ok() {
+                            found.push((app, file.to_string_lossy().into_owned()));
+                        }
+                        continue 'apps;
+                    }
+                    // It is not there. That will not change soon.
+                    Err(true) => {
+                        let _ = std::fs::write(&none, "");
+                    }
+                    // Nobody could be reached: the rest would fare no better.
+                    Err(false) => break 'apps,
+                }
+            }
+        }
+        link.send(Msg::Pack(id, found));
+    });
 }
 
 /// Run each of the user's scripts now and then again after its pause, for as long as what is returned is kept.

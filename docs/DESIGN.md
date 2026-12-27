@@ -475,12 +475,21 @@ A script is a thread that runs its command, hidden, reads what it writes while i
 by watching the folder for names and sizes (`files::watch_folder`, once a second at most, only while switched on), and the calendar gives
 the link of a meeting (`ics::meeting_link`: `https` and a known host, nothing else is ever opened by a click on the pill).
 
+## Sets of icons
+
+The sets are GPL, large, and not ours, so none of them is in the program or in the repository. `core::iconpack` knows where each keeps
+its app icons and what it calls the programs Windows knows by another name (`names`: three guesses at most). `jobs::icon_pack` asks for
+the apps on the bar only, one file each, into `icons/<set>` in the data folder; a name that is not there leaves an empty `.none`, so it
+is asked once. A name is checked to be a plain file name before it becomes part of an address, and a file that only names another
+(their way of saying *the same as*) is followed once. `image::svg` draws them with Direct2D, which knows the part of SVG that icons are
+made of. `State::icon` then gives the drawing where it would give the icon of the app.
+
 ## Trying things
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`, `topbar-scripts`, `docked-activity`,
-  `docked-join`, `quick-own`, `settings-arrange`…
+  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

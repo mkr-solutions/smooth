@@ -585,6 +585,8 @@ pub struct Look {
     pub album_colour: bool,
     /// A window that is minimised goes into its place on the bar like a genie into its lamp.
     pub genie: bool,
+    /// The icons of apps come from a set that is drawn in one style. Empty: their own.
+    pub icon_pack: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -899,6 +901,7 @@ impl Default for Look {
             marquee: true,
             album_colour: true,
             genie: false,
+            icon_pack: String::new(),
         }
     }
 }

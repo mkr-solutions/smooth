@@ -42,6 +42,11 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
         return None;
     }
     let ext = std::path::Path::new(key).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    // A drawing from a set of icons.
+    if key.contains(":\\") && ext == "svg" {
+        let text = std::fs::read_to_string(key).ok().filter(|t| smooth_core::iconpack::is_svg(t))?;
+        return image::svg(&text, 96).ok();
+    }
     // An icon chosen by the user.
     if key.contains(":\\") && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
         return image::load(key, 96).ok();

@@ -230,6 +230,43 @@ pub fn trim(p: Pixels) -> Pixels {
     Pixels { w: s as u32, h: s as u32, bgra: out }
 }
 
+/// Draw a drawing in SVG into a square of `size` pixels. What Windows draws of it is the simple part of SVG: shapes,
+/// paths, gradients. No text and no effects. That is what icons are made of.
+pub fn svg(text: &str, size: u32) -> Result<Pixels> {
+    use windows::Win32::Graphics::Direct2D::Common::*;
+    use windows::Win32::Graphics::Direct2D::*;
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    use windows::Win32::UI::Shell::SHCreateMemStream;
+    unsafe {
+        let f = wic()?;
+        let bitmap = f.CreateBitmap(size, size, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad)?;
+        let d2d: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let props = D2D1_RENDER_TARGET_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            ..Default::default()
+        };
+        let target = d2d.CreateWicBitmapRenderTarget(&bitmap, &props)?;
+        let dc: ID2D1DeviceContext5 = target.cast()?;
+        let stream = SHCreateMemStream(Some(text.as_bytes())).ok_or(Error::from(E_FAIL))?;
+        // One that says how large it is, is drawn at that size and made as large as asked for. One that does not fills
+        // what it is given.
+        let own = smooth_core::iconpack::size(text);
+        let view = own.unwrap_or((size as f32, size as f32));
+        let doc = dc.CreateSvgDocument(&stream, D2D_SIZE_F { width: view.0, height: view.1 })?;
+        dc.BeginDraw();
+        dc.Clear(None);
+        let k = size as f32 / view.0.max(view.1);
+        dc.SetTransform(&windows_numerics::Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: (size as f32 - view.0 * k) / 2.0, M32: (size as f32 - view.1 * k) / 2.0 });
+        dc.DrawSvgDocument(&doc);
+        dc.EndDraw(None, None)?;
+        let mut bgra = vec![0u8; size as usize * size as usize * 4];
+        bitmap.CopyPixels(std::ptr::null(), size * 4, &mut bgra)?;
+        Ok(Pixels { w: size, h: size, bgra })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,5 +288,32 @@ mod tests {
         p.blur(6);
         assert!(p.bgra.iter().all(|v| *v == 100));
         assert_eq!(p.shrink(4, 4).bgra, vec![100; 64]);
+    }
+}
+
+#[cfg(test)]
+mod svg_tests {
+    use super::*;
+
+    fn at(p: &Pixels, x: u32, y: u32) -> [u8; 4] {
+        let i = (y * p.w + x) as usize * 4;
+        [p.bgra[i], p.bgra[i + 1], p.bgra[i + 2], p.bgra[i + 3]]
+    }
+    #[test]
+    fn a_drawing_is_drawn_as_large_as_asked_for() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        // Red on the left half, nothing on the right; as the sets write theirs, with a size and without.
+        for head in ["width=\"64\" height=\"64\"", "viewBox=\"0 0 64 64\"", "width=\"64\" height=\"64\" viewBox=\"0 0 16 16\""] {
+            let half = if head.contains("0 0 16") { 8 } else { 32 };
+            let text =
+                format!("<svg xmlns=\"http://www.w3.org/2000/svg\" {head}><rect width=\"{half}\" height=\"{}\" fill=\"#ff0000\"/><circle cx=\"0\" cy=\"0\" r=\"1\" fill=\"#00f\"/></svg>", half * 2);
+            let p = svg(&text, 32).unwrap();
+            assert_eq!((p.w, p.h), (32, 32));
+            assert_eq!(at(&p, 6, 16), [0, 0, 255, 255], "{head}");
+            assert_eq!(at(&p, 26, 16), [0, 0, 0, 0], "{head}");
+        }
+        assert!(svg("not a drawing", 32).is_err());
     }
 }

@@ -76,6 +76,29 @@ impl App {
         }
         self.activities_changed();
     }
+    /// Ask the set of icons the user has chosen for the icons of the apps on the bar, those that were not asked for yet.
+    pub fn fetch_pack(&mut self) {
+        let pack = self.st.cfg.look.icon_pack.clone();
+        if pack.is_empty() || self.run.hands_off {
+            return;
+        }
+        let st = &self.st;
+        let ids = st.tasks.iter().flat_map(|t| if t.apps.is_empty() { vec![t.id.clone()] } else { t.apps.clone() });
+        let new: Vec<String> = ids.filter(|id| !self.pack_asked.contains(id) && !st.cfg.bar.icons.contains_key(id)).collect();
+        if new.is_empty() {
+            return;
+        }
+        let apps: Vec<(String, String, String)> = new
+            .iter()
+            .map(|id| {
+                let app = st.apps.iter().find(|a| a.id == *id);
+                // One that is not among the installed apps goes by the path of its program.
+                (id.clone(), st.app_name(id), app.map_or(id.clone(), |a| a.target.clone()))
+            })
+            .collect();
+        self.pack_asked.extend(new);
+        jobs::icon_pack(&self.link, pack, apps);
+    }
     /// Start the user's scripts anew. Those that ran end by themselves.
     pub fn run_scripts(&mut self) {
         self.scripts.0 += 1;

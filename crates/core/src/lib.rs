@@ -11,6 +11,7 @@ pub mod feeds;
 pub mod folder;
 pub mod genie;
 pub mod i18n;
+pub mod iconpack;
 pub mod ics;
 pub mod layout;
 pub mod looks;

@@ -227,6 +227,8 @@ pub struct App {
     genies: Vec<isize>,
     /// Which start of the user's scripts this is, and what keeps them running.
     pub scripts: (u64, Vec<std::sync::mpsc::Sender<()>>),
+    /// The apps whose icon has been asked for in the set of icons.
+    pub pack_asked: std::collections::HashSet<String>,
     /// Set while downloads are watched for. `None` until they are for the first time.
     pub coming: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The windows of other programs that have no line around them or other corners, by our doing.
@@ -376,6 +378,7 @@ impl App {
             cornered: None,
             genies: vec![],
             scripts: (0, vec![]),
+            pack_asked: Default::default(),
             coming: None,
             dressed: HashMap::new(),
             back: None,
@@ -677,6 +680,7 @@ impl App {
             Tick::Windows => {
                 self.windows();
                 self.dress_windows();
+                self.fetch_pack();
                 self.look_around();
             }
             Tick::Passing => {
@@ -1270,6 +1274,12 @@ impl App {
             }),
             Msg::Folders(v) => self.set(move |c| v.into_iter().for_each(|f| c.bar.add_folder(f))),
             Msg::Dropped(files) => self.keep(smooth_core::stash::StashKind::Files(files)),
+            Msg::Pack(id, found) => {
+                if id == st.cfg.look.icon_pack && !found.is_empty() {
+                    st.pack.extend(found);
+                    self.dirty |= topic::ICONS | topic::APPS;
+                }
+            }
             Msg::Script(run, n, line) => self.script_said(run, n, line),
             Msg::Coming(list) => self.coming(list),
             Msg::Bin(n) => {
@@ -2402,6 +2412,12 @@ impl App {
         }
         if now.windows != was.windows {
             self.dress_windows();
+        }
+        if now.look.icon_pack != was.look.icon_pack {
+            self.st.pack.clear();
+            self.pack_asked.clear();
+            self.fetch_pack();
+            self.dirty |= topic::ALL;
         }
         if now.connect.scripts != was.connect.scripts {
             self.run_scripts();

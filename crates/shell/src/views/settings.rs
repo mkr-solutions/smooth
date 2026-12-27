@@ -483,6 +483,14 @@ fn rows(l: &mut List, p: Page) {
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
+            if cfg.general.advanced {
+                l.section(tr("Icons"));
+                let pack = |id: &'static str| Act::Set(Rc::new(move |c: &mut Config| c.look.icon_pack = id.into()));
+                let mut sets = vec![(tr("Their own").to_string(), cfg.look.icon_pack.is_empty(), pack(""))];
+                sets.extend(smooth_core::iconpack::PACKS.iter().map(|p| (p.name.to_string(), cfg.look.icon_pack == p.id, pack(p.id))));
+                l.choose(tr("Icons of apps"), "", &sets);
+                l.note(tr("A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon."));
+            }
         }
         Page::Bar => {
             l.section(tr("Position"));
@@ -751,6 +759,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("A set of icons, if you choose one, is fetched from GitHub, icon by icon."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

@@ -335,6 +335,28 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Stack(path),
             }
         }
+        "pack" => {
+            // Icons from a set, for the apps it knows: here two drawings of our own, as a set would hold them.
+            let dir = std::env::temp_dir().join("smooth-render-pack");
+            let _ = std::fs::create_dir_all(&dir);
+            let draw = |name: &str, back: &str, body: &str| {
+                let file = dir.join(format!("{name}.svg"));
+                let text = format!(
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" version=\"1\"><rect x=\"4\" y=\"4\" width=\"56\" height=\"56\" rx=\"14\" fill=\"{back}\"/>{body}</svg>"
+                );
+                let _ = std::fs::write(&file, text);
+                file.to_string_lossy().into_owned()
+            };
+            let files = [
+                draw("one", "#4f7cff", "<circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/>"),
+                draw("two", "#ff8a4f", "<path d=\"M18 44 L32 18 L46 44 Z\" fill=\"#fff\"/>"),
+                draw("three", "#39b980", "<rect x=\"20\" y=\"20\" width=\"24\" height=\"24\" rx=\"4\" fill=\"#fff\"/>"),
+            ];
+            let ids: Vec<String> = st.tasks.iter().skip(1).take(3).map(|t| t.id.clone()).collect();
+            st.pack.extend(ids.into_iter().zip(files));
+            st.code = None;
+            return Some(vec![]);
+        }
         "quick" => What::Quick(Quick::Main),
         "quick-own" => {
             // All twelve, two of them the user's own.
@@ -408,6 +430,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.cfg.general.corners.bottom_right = smooth_core::config::Corner::Desktop;
                 END.set(true);
                 What::Settings(Page::General)
+            }
+            Some(("settings", "icons")) => {
+                // The end of the page of the look, where the sets of icons are.
+                st.cfg.general.advanced = true;
+                st.cfg.look.icon_pack = "papirus".into();
+                END.set(true);
+                What::Settings(Page::Look)
             }
             Some(("settings", "own")) => {
                 // Buttons and scripts of the user's own, as the pages for them show them.

@@ -149,6 +149,8 @@ those who like to tinker:
 - **Windows and switching**: how Alt+Tab behaves, no line around the windows of other programs, and their corners round, small or square,
   with a list of programs to leave alone. Programs that run as administrator keep their look, and when Smooth ends every window is as Windows made it.
 - **Other apps**: see below.
+- *Appearance → Icons of apps* gives the apps on the bar icons in one style from a free set: Papirus, Tela, Fluent or Colloid. The sets are
+  not part of Smooth. The icon of each app is fetched from the set's repository on GitHub once and kept; an app the set does not know keeps its own.
 
 ## Your taskbar always comes back
 
@@ -211,6 +213,7 @@ else talks to the network only once you switch it on:
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
+| A set of icons | the names of the icons asked for, one by one, to the set's repository on GitHub |
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
