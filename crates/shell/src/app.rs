@@ -865,6 +865,8 @@ impl App {
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
+                // Screens can take longer than that to be what they were, and do not always say when they are.
+                self.after(Tick::Display, 4000);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
@@ -877,6 +879,11 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    // A screen that was off may come back with another size for a moment, or for good.
+                    self.after(Tick::Display, 800);
+                    self.after(Tick::Display, 3000);
+                }
             }
             Ev::Power => {
                 if self.power() {
