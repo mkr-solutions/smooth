@@ -1429,7 +1429,8 @@ impl App {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
-        let top = c.bar.island_space && self.st.docked() && c.general.replace_taskbar && !self.run.trial;
+        // A bar up there is in the way of every title bar, so it always has its strip.
+        let top = (c.bar.island_space || c.bar.top_bar) && self.st.docked() && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
             s.reserve_top(top);
@@ -1635,7 +1636,7 @@ impl App {
             // Nor does the pill, while it is pointed at.
             // What grows out of a docked pill has nothing to do with the bar at the other edge.
             let own = self.st.docked() && self.shown.panel.as_ref().is_some_and(|p| p.monitor == id && grows_from(&self.st, &p.what) == Some(Island::Pill));
-            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            let pointed = matches!(s.side, Side::Pill | Side::Top) && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
@@ -1643,6 +1644,7 @@ impl App {
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
                 docked: self.st.docked() && (!full || own),
+                top: self.st.cfg.bar.top_bar,
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -2301,6 +2303,7 @@ impl App {
             || was.bar.edge != now.bar.edge
             || was.bar.pill_on_top != now.bar.pill_on_top
             || was.bar.island_black != now.bar.island_black
+            || was.bar.top_bar != now.bar.top_bar
             || was.bar.all_screens != now.bar.all_screens
         {
             let open = self.shown.panel.clone();
@@ -2312,7 +2315,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.island_space)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.island_space, c.bar.top_bar)
         };
         if g(&was) != g(&now) {
             self.take_over();

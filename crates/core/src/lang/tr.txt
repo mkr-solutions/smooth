@@ -595,3 +595,6 @@ Empty Recycle Bin… = Geri Dönüşüm Kutusunu Boşalt…
 Drop files on it to throw them away = Atmak için dosyaları üzerine bırakın
 Downloads = İndirilenler
 Add = Ekle
+Bar at the top = Üstte çubuk
+The app in front, the tray and the status are up there too, and windows start below = Öndeki uygulama, tepsi ve durum da yukarıda olur, pencereler altında başlar
+App in front = Öndeki uygulama

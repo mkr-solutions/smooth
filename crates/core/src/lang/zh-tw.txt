@@ -595,3 +595,6 @@ Empty Recycle Bin… = 清理資源回收筒…
 Drop files on it to throw them away = 將檔案拖到這裡即可丟棄
 Downloads = 下載
 Add = 新增
+Bar at the top = 頂端列
+The app in front, the tray and the status are up there too, and windows start below = 前景 App、系統匣和狀態也在上面，視窗從其下方開始
+App in front = 前景 App

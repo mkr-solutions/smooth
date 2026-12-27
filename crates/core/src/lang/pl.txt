@@ -592,3 +592,6 @@ Empty Recycle Bin… = Opróżnij kosz…
 Drop files on it to throw them away = Upuść na niego pliki, aby je wyrzucić
 Downloads = Pobrane
 Add = Dodaj
+Bar at the top = Pasek u góry
+The app in front, the tray and the status are up there too, and windows start below = Aplikacja na wierzchu, zasobnik i stan też są u góry, a okna zaczynają się poniżej
+App in front = Aplikacja na wierzchu

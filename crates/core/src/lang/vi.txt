@@ -596,3 +596,6 @@ Empty Recycle Bin… = Dọn sạch thùng rác…
 Drop files on it to throw them away = Thả tệp vào đây để bỏ đi
 Downloads = Tải xuống
 Add = Thêm
+Bar at the top = Thanh ở trên cùng
+The app in front, the tray and the status are up there too, and windows start below = Ứng dụng phía trước, khay và trạng thái cũng ở trên đó, cửa sổ bắt đầu bên dưới
+App in front = Ứng dụng phía trước

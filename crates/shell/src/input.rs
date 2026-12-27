@@ -796,7 +796,7 @@ impl App {
     }
     /// The settings may stay open meanwhile: they say that islands can be dragged.
     fn can_arrange(&self, n: usize, i: Island) -> bool {
-        let docked = i == Island::Pill && self.st.docked();
+        let docked = self.st.aloft(i);
         self.screens[n].side == Side::Here && !docked && self.panel().is_none_or(stays) && self.is_island(n, Slot::Bar(i))
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {

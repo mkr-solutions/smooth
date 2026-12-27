@@ -593,3 +593,6 @@ Empty Recycle Bin… = Lomtár ürítése…
 Drop files on it to throw them away = Dobd rá a fájlokat a kidobásukhoz
 Downloads = Letöltések
 Add = Hozzáadás
+Bar at the top = Sáv felül
+The app in front, the tray and the status are up there too, and windows start below = Az előtérben lévő app, a tálca és az állapot is fent van, az ablakok alatta kezdődnek
+App in front = Előtérben lévő app

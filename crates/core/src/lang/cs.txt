@@ -593,3 +593,6 @@ Empty Recycle Bin… = Vysypat koš…
 Drop files on it to throw them away = Přetažením souborů na něj je vyhodíte
 Downloads = Stažené
 Add = Přidat
+Bar at the top = Lišta nahoře
+The app in front, the tray and the status are up there too, and windows start below = Aplikace v popředí, oznamovací oblast a stav jsou také nahoře a okna začínají pod nimi
+App in front = Aplikace v popředí

@@ -229,6 +229,11 @@ edge of the screen, like the island of a phone. Each surface asks for its own co
 is light whatever the theme. *Keep space for the island* keeps maximised windows below it with a strip of its own at the top
 (`Overlay::reserve_top`), which is how a menu bar keeps windows from under a notch. Without it the pill lies over whatever is there.
 
+*Bar at the top* gives the pill company (`Bar::aloft`, `Island::TOP`): the status goes to the corner where a Mac has its clock, the tray
+beside it, and at the other end `Island::Front` names the app in front; a click on it is that app's menu. They hang from the edge like the
+pill, are as black as it is, grow down from where they are, and stay while the row at the bottom hides (`Side::Top`). What would touch
+the pill stays away rather than push it. Up there they are in the way of every title bar, so this always keeps the strip.
+
 Files and text can be dropped on the pill, wherever it is. They go to the stash and can be dragged out of Home again. Somebody who
 does not want to see in Home what they copied (*Home panel → Stash* off) still has a tray: what was dropped is marked as such
 (`StashItem::dropped`), Home lists only that, and only while there is some or something is on its way. A docked pill shows how many.

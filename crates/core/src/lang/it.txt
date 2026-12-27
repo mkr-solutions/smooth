@@ -592,3 +592,6 @@ Empty Recycle Bin… = Svuota cestino…
 Drop files on it to throw them away = Trascina qui i file per buttarli
 Downloads = Download
 Add = Aggiungi
+Bar at the top = Barra in alto
+The app in front, the tray and the status are up there too, and windows start below = Anche l’app in primo piano, l’area di notifica e lo stato sono lì, e le finestre iniziano sotto
+App in front = App in primo piano

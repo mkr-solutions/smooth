@@ -593,3 +593,6 @@ Empty Recycle Bin… = Papierkorb leeren…
 Drop files on it to throw them away = Dateien darauf ziehen, um sie wegzuwerfen
 Downloads = Downloads
 Add = Hinzufügen
+Bar at the top = Leiste oben
+The app in front, the tray and the status are up there too, and windows start below = Die App im Vordergrund, Infobereich und Status sind auch dort oben, Fenster beginnen darunter
+App in front = App im Vordergrund

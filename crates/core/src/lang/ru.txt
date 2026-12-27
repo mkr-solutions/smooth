@@ -592,3 +592,6 @@ Empty Recycle Bin… = Очистить корзину…
 Drop files on it to throw them away = Перетащите на неё файлы, чтобы выбросить
 Downloads = Загрузки
 Add = Добавить
+Bar at the top = Панель сверху
+The app in front, the tray and the status are up there too, and windows start below = Активное приложение, трей и состояние тоже наверху, окна начинаются ниже
+App in front = Активное приложение

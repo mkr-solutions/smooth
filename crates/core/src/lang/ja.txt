@@ -595,3 +595,6 @@ Empty Recycle Bin… = ごみ箱を空にする…
 Drop files on it to throw them away = ファイルをドロップして捨てます
 Downloads = ダウンロード
 Add = 追加
+Bar at the top = 上部にバー
+The app in front, the tray and the status are up there too, and windows start below = 前面のアプリ、トレイ、ステータスも上に並び、ウィンドウはその下から始まります
+App in front = 前面のアプリ

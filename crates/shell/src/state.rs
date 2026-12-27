@@ -613,8 +613,12 @@ impl State {
     }
     /// Whether this is black and not glass: a docked pill that is to be so, and what it opens.
     pub fn black(&self, w: &What) -> bool {
-        let pills = matches!(w, What::Island(Island::Pill)) || *w != What::Start && crate::overlay::panel_owner(w) == Some(Island::Pill);
-        self.cfg.bar.island_black && self.docked() && pills
+        let owner = match w {
+            What::Island(i) => Some(*i),
+            What::Start => None,
+            w => crate::overlay::panel_owner(w),
+        };
+        self.cfg.bar.island_black && owner.is_some_and(|i| self.aloft(i))
     }
     pub fn pal_if(&self, black: bool) -> Palette {
         if black {
@@ -666,9 +670,18 @@ impl State {
     pub fn docked(&self) -> bool {
         self.cfg.bar.docked()
     }
+    /// Whether an island is at the top edge, away from the bar.
+    pub fn aloft(&self, i: Island) -> bool {
+        self.cfg.bar.aloft(i)
+    }
+    /// The app whose window is in front, and its name. Nothing while that is the desktop.
+    pub fn front(&self) -> Option<(&str, String)> {
+        let id = self.owner.get(&self.active)?;
+        Some((id, self.app_name(id)))
+    }
     /// The edge an island is at, and grows away from.
     pub fn edge_of(&self, i: Island) -> Edge {
-        if i == Island::Pill && self.docked() {
+        if self.aloft(i) {
             Edge::Top
         } else {
             self.cfg.bar.edge
@@ -793,6 +806,9 @@ impl State {
     }
     /// Whether an island is on the bar right now. A hidden pill comes out for as long as it has something to say.
     pub fn on_bar(&self, i: Island) -> bool {
+        if i == Island::Front {
+            return self.aloft(i) && self.front().is_some();
+        }
         self.cfg.bar.shows(i) || i == Island::Pill && matches!(self.pill(), Pill::Volume | Pill::Hint | Pill::Toast | Pill::Code | Pill::Shot)
     }
     /// T3 Code, if it is installed.

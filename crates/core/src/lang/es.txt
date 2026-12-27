@@ -595,3 +595,6 @@ Empty Recycle Bin… = Vaciar la papelera…
 Drop files on it to throw them away = Suelta archivos encima para tirarlos
 Downloads = Descargas
 Add = Añadir
+Bar at the top = Barra arriba
+The app in front, the tray and the status are up there too, and windows start below = La app en primer plano, la bandeja y el estado también están arriba, y las ventanas empiezan debajo
+App in front = App en primer plano

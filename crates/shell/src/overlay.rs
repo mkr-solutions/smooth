@@ -77,6 +77,8 @@ pub enum Side {
     Here,
     /// Only the pill, because it has something to say.
     Pill,
+    /// What is at the top edge, while the row at the other edge is away.
+    Top,
     /// Nothing of it, but there is a panel in the middle of the screen.
     Panel,
     /// Nothing at all, and the window is gone too.
@@ -96,11 +98,14 @@ pub struct Scene {
     pub news: bool,
     /// The pill has a place of its own at the top edge, and nothing wants that for itself.
     pub docked: bool,
+    /// It has company up there.
+    pub top: bool,
 }
 impl Side {
     pub fn of(s: Scene) -> Side {
         match s {
             _ if !s.away || s.revealed || s.used => Side::Here,
+            _ if s.docked && s.top => Side::Top,
             _ if s.news || s.docked => Side::Pill,
             _ if s.middle => Side::Panel,
             _ => Side::Gone,
@@ -110,6 +115,7 @@ impl Side {
         match self {
             Side::Here => true,
             Side::Pill => i == Island::Pill,
+            Side::Top => Island::TOP.contains(&i),
             Side::Panel | Side::Gone => false,
         }
     }
@@ -410,7 +416,7 @@ impl Overlay {
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         // What stays in place while it grows: the side at its edge.
         let hold = |e: Edge| if e == Edge::Bottom { (0.5, 1.0) } else { (0.5, 0.0) };
-        let dock = |i: Island| if i == Island::Pill && st.docked() { ((layout::DOCK * self.scale).round(), (layout::EAR * self.scale).round()) } else { (0.0, 0.0) };
+        let dock = |i: Island| if st.aloft(i) { ((layout::DOCK * self.scale).round(), (layout::EAR * self.scale).round()) } else { (0.0, 0.0) };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
@@ -911,7 +917,7 @@ impl Overlay {
     pub fn lift(&self, st: &State, i: Island, up: bool, motion: Motion) {
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
         // What is part of the edge does not leave it.
-        let dy = if st.docked() && i == Island::Pill {
+        let dy = if st.aloft(i) {
             0.0
         } else if st.cfg.bar.edge == Edge::Bottom {
             -3.0
@@ -1177,5 +1183,10 @@ mod tests {
         assert_eq!(Side::of(Scene { docked: true, revealed: true, ..away }), Side::Here);
         assert_eq!(Side::of(Scene { docked: true, ..Default::default() }), Side::Here);
         assert!(Side::Pill.shows(Island::Pill) && !Side::Pill.shows(Island::Apps));
+        // With a bar up there, all of it stays while the row at the bottom is away.
+        assert_eq!(Side::of(Scene { docked: true, top: true, ..away }), Side::Top);
+        assert_eq!(Side::of(Scene { top: true, news: true, ..away }), Side::Pill);
+        assert_eq!(Side::of(Scene { top: true, ..away }), Side::Gone);
+        assert!(Side::Top.shows(Island::Status) && Side::Top.shows(Island::Pill) && !Side::Top.shows(Island::Apps));
     }
 }

@@ -204,6 +204,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
         Island::Folders => tr("Folders"),
+        Island::Front => tr("App in front"),
     }
 }
 
@@ -263,7 +264,10 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Island at the top"), tr("The pill leaves the bar and becomes part of the top edge of the screen"), cfg.bar.pill_on_top, |c| c.bar.pill_on_top ^= true);
                 if cfg.bar.pill_on_top {
                     l.toggle(tr("Black island"), tr("Black like the edge of the screen, not glass"), cfg.bar.island_black, |c| c.bar.island_black ^= true);
-                    l.toggle(tr("Keep space for the island"), tr("Maximised windows start below it"), cfg.bar.island_space, |c| c.bar.island_space ^= true);
+                    l.toggle(tr("Bar at the top"), tr("The app in front, the tray and the status are up there too, and windows start below"), cfg.bar.top_bar, |c| c.bar.top_bar ^= true);
+                    if !cfg.bar.top_bar {
+                        l.toggle(tr("Keep space for the island"), tr("Maximised windows start below it"), cfg.bar.island_space, |c| c.bar.island_space ^= true);
+                    }
                 }
             }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);

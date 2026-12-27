@@ -196,8 +196,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "topbar" | "topbar-music" | "topbar-quick" => {
             st.cfg.bar.pill_on_top = true;
+            st.cfg.bar.top_bar = name.starts_with("topbar");
+            if name == "topbar-quick" {
+                st.track = None;
+                return Some(vec![What::Quick(Quick::Main)]);
+            }
             st.code = None;
             match name {
                 "docked-hint" => st.hint = Some(Hint { glyph: g::BLUETOOTH, text: "Buds Pro".into(), more: tr("Connected").into(), warn: false, until: Instant::now() + Duration::from_secs(60) }),
@@ -209,7 +214,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     st.track = None;
                     st.agents = None;
                 }
-                "docked" => {
+                "docked" | "topbar" => {
                     st.track = None;
                     st.events.clear();
                     st.own.clear();

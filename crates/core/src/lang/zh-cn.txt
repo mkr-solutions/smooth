@@ -595,3 +595,6 @@ Empty Recycle Bin… = 清空回收站…
 Drop files on it to throw them away = 把文件拖到这里即可丢弃
 Downloads = 下载
 Add = 添加
+Bar at the top = 顶部栏
+The app in front, the tray and the status are up there too, and windows start below = 前台应用、托盘和状态也在上面，窗口从其下方开始
+App in front = 前台应用

@@ -16,6 +16,8 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 pub const DOCK: f32 = 32.0;
 /// How far beside a docked pill the pointer already has it. Half as far below, where windows have their own things.
 pub const NEAR: f32 = 22.0;
+/// How high an island at the top is while it has nothing to show but itself.
+pub const TOP: f32 = 32.0;
 /// How large the two pieces are that round a docked pill off towards the edge.
 pub const EAR: f32 = 6.0;
 
@@ -35,8 +37,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     // A docked pill is not in the row. The others stay in the middle without it.
     let docked = st.docked();
-    let mut items: Vec<_> =
-        order.iter().filter(|i| st.on_bar(**i) && !(docked && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    let mut items: Vec<_> = order.iter().filter(|i| st.on_bar(**i) && !st.aloft(**i)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| !i.kind.collects() || i.w > 0.0);
     // The apps take what the others leave.
@@ -67,7 +68,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         }
         room
     });
-    if let Some((i, s)) = grown.filter(|g| !(docked && g.0 == Island::Pill)) {
+    if let Some((i, s)) = grown.filter(|g| !st.aloft(g.0)) {
         // A panel stays over its island, and one from the side opens away from the pill.
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
         let hold = match at.cmp(&mid) {
@@ -100,6 +101,29 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         };
         let w = w.min(ctx.w - MARGIN * 2.0);
         all.push((Island::Pill, rect(((ctx.w - w) / 2.0).round(), 0.0, w, h)));
+    }
+    if docked && st.cfg.bar.top_bar {
+        // A bar at the top: the status in the corner where the clock is on a Mac, the tray beside it, the app in front at the other end.
+        // The pill was there first; what would touch it stays away.
+        let pill = all.last().filter(|p| p.0 == Island::Pill).map(|p| p.1);
+        let size = |i: Island| match grown {
+            Some((g, s)) if g == i => s,
+            _ => (bar::size(st, sh, *ctx, i).0, TOP),
+        };
+        let mut right = ctx.w - MARGIN;
+        for i in [Island::Status, Island::Tray] {
+            let (w, h) = size(i);
+            let x = (right - w).round();
+            if !st.on_bar(i) || w <= 0.0 || pill.is_some_and(|p| x < p.right() + GAP) || x < MARGIN {
+                continue;
+            }
+            all.push((i, rect(x, 0.0, w, h)));
+            right = x - GAP;
+        }
+        let (w, h) = size(Island::Front);
+        if st.on_bar(Island::Front) && MARGIN + w + GAP <= pill.map_or(right, |p| p.x.min(right)) {
+            all.push((Island::Front, rect(MARGIN, 0.0, w, h)));
+        }
     }
     all
 }
@@ -188,6 +212,38 @@ mod tests {
         st.cfg.bar.edge = Edge::Top;
         assert_eq!(edge_at(&st, ctx, 20.0), Edge::Top);
         assert!(islands(&st, &sh, &mut ctx, None).iter().all(|i| i.1.y > 0.0));
+    }
+    #[test]
+    fn a_bar_at_the_top_has_the_status_in_its_corner() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.pill_on_top = true;
+        let before = islands(&st, &sh, &mut ctx, None);
+        st.cfg.bar.top_bar = true;
+        st.owner.insert(7, "app".into());
+        st.active = 7;
+        let v = islands(&st, &sh, &mut ctx, None);
+        let at = |i: Island| v.iter().find(|p| p.0 == i).map(|p| p.1);
+        let (status, front, pill) = (at(Island::Status).unwrap(), at(Island::Front).unwrap(), at(Island::Pill).unwrap());
+        assert_eq!((status.y, status.h, status.right()), (0.0, TOP, 1920.0 - MARGIN));
+        assert_eq!((front.x, front.y, front.h), (MARGIN, 0.0, TOP));
+        // The pill stays where it was, and the row at the bottom is without what went up.
+        assert_eq!(Some(pill), before.iter().find(|p| p.0 == Island::Pill).map(|p| p.1));
+        assert!(v.iter().filter(|p| p.1.y > 500.0).all(|p| !Island::TOP.contains(&p.0)));
+        assert_eq!(v.len(), before.len() + 1);
+        // Quick settings grow down from the corner, and stay on the screen.
+        let open = islands(&st, &sh, &mut ctx, Some((Island::Status, (380.0, 520.0))));
+        let panel = open.iter().find(|p| p.0 == Island::Status).unwrap().1;
+        assert_eq!((panel.y, panel.w, panel.h, panel.right()), (0.0, 380.0, 520.0, 1920.0 - MARGIN));
+        // Nothing in front: nothing to name.
+        st.active = 8;
+        assert!(islands(&st, &sh, &mut ctx, None).iter().all(|p| p.0 != Island::Front));
+        // On a screen too narrow for all of it the pill stays, and what would touch it does not come.
+        st.active = 7;
+        let (mut narrow, _) = screen(520.0, 900.0);
+        let v = islands(&st, &sh, &mut narrow, Some((Island::Pill, (372.0, 300.0))));
+        let pill = v.iter().find(|p| p.0 == Island::Pill).unwrap().1;
+        assert!(v.iter().filter(|p| p.0 != Island::Pill && p.1.y == 0.0).all(|p| p.1.right() + GAP <= pill.x || p.1.x >= pill.right() + GAP));
     }
     #[test]
     fn tray_only_takes_space_for_visible_pins() {

@@ -593,3 +593,6 @@ Empty Recycle Bin… = Vider la corbeille…
 Drop files on it to throw them away = Déposez-y des fichiers pour les jeter
 Downloads = Téléchargements
 Add = Ajouter
+Bar at the top = Barre en haut
+The app in front, the tray and the status are up there too, and windows start below = L’app au premier plan, la zone de notification et l’état y sont aussi, les fenêtres commencent dessous
+App in front = App au premier plan

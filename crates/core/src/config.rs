@@ -106,6 +106,8 @@ pub enum Island {
     Tray,
     ShowDesktop,
     Folders,
+    /// The app in front, by name. Only in the bar at the top.
+    Front,
 }
 
 impl Island {
@@ -124,14 +126,17 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
         Island::Folders,
+        Island::Front,
     ];
+    /// What moves to the top edge with the pill, when there is a bar up there.
+    pub const TOP: [Island; 4] = [Island::Front, Island::Pill, Island::Tray, Island::Status];
     /// The last to go when the screen is too narrow for all of them.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
     }
     /// Start and the open windows must stay within reach.
     pub fn can_hide(self) -> bool {
-        self != Island::Apps && !self.collects()
+        !matches!(self, Island::Apps | Island::Front) && !self.collects()
     }
     /// There only while the user has put something in it.
     pub fn collects(self) -> bool {
@@ -261,6 +266,8 @@ pub struct Bar {
     pub island_space: bool,
     /// The Recycle Bin stands with the folders.
     pub bin: bool,
+    /// With the pill at the top, the status and the tray are up there too, and the app in front says its name.
+    pub top_bar: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -368,6 +375,10 @@ impl Bar {
             let at = self.order.iter().position(|i| *i == Island::Apps).map_or(self.order.len(), |i| i + 1);
             self.order.insert(at, Island::Folders);
         }
+    }
+    /// Whether an island is at the top edge while the bar is at the bottom: the docked pill, and with a bar up there its company.
+    pub fn aloft(&self, i: Island) -> bool {
+        self.docked() && (i == Island::Pill || self.top_bar && Island::TOP.contains(&i))
     }
     /// The Recycle Bin is the last of the folders, and brings their island along when there is none yet.
     pub fn set_bin(&mut self, on: bool) {
@@ -515,6 +526,7 @@ impl Default for Bar {
             island_black: false,
             island_space: false,
             bin: false,
+            top_bar: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -634,6 +646,9 @@ impl Config {
             f.apps.retain(|a| apps.insert(a.clone()));
             !f.apps.is_empty() && ids.insert(f.id)
         });
+        // The app in front has its place at the top, and none in the row.
+        self.bar.order.retain(|i| *i != Island::Front);
+        self.bar.hidden.retain(|i| *i != Island::Front);
         // Written by hand, a folder may be there twice, or without a path.
         for f in std::mem::take(&mut self.bar.folders) {
             if !f.path.trim().is_empty() {
@@ -750,6 +765,25 @@ mod tests {
         assert_eq!(Config::default().general.corners.all(), [Corner::Nothing; 4]);
         let text = toml::to_string(&General { corners: c, ..Default::default() }).unwrap();
         assert!(text.contains("top_right = \"windows\"") && text.contains("bottom_left = \"desktop\""), "{text}");
+    }
+    #[test]
+    fn a_bar_at_the_top_takes_the_status_and_the_tray_along() {
+        let mut c = Config::default();
+        c.bar.top_bar = true;
+        // Not without the pill up there.
+        assert!(Island::ALL.iter().all(|i| !c.bar.aloft(*i)));
+        c.bar.pill_on_top = true;
+        let up: Vec<_> = Island::ALL.iter().copied().filter(|i| c.bar.aloft(*i)).collect();
+        assert_eq!(up, [Island::Status, Island::Pill, Island::Tray, Island::Front]);
+        c.bar.top_bar = false;
+        assert_eq!(Island::ALL.iter().copied().filter(|i| c.bar.aloft(*i)).collect::<Vec<_>>(), [Island::Pill]);
+        // A bar that is at the top itself has them in its row.
+        c.bar.top_bar = true;
+        c.bar.edge = Edge::Top;
+        assert!(!c.bar.aloft(Island::Status));
+        // The app in front is never one of the row, nor one that can be hidden.
+        let c = Config::parse("[bar]\norder = [\"front\", \"apps\", \"pill\"]\nhidden = [\"front\"]");
+        assert!(!c.bar.order.contains(&Island::Front) && c.bar.hidden.is_empty() && !Island::Front.can_hide());
     }
     #[test]
     fn the_pill_docks_at_the_top_only_away_from_the_bar() {
