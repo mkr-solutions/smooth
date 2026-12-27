@@ -804,7 +804,17 @@ impl Surface {
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
+        let radius = if self.glass.docked() > 0.0 { views::docked_radius(&self.what, r.h) } else { views::radius(&self.what, r.h) };
+        Shape { rect: px(r, cx.scale), radius: radius * cx.scale }
+    }
+    /// Make it part of the edge above it, or free it again. Its corners are not the same then.
+    pub fn dock(&mut self, cx: &Cx, top: f32, ear: f32) -> Result<()> {
+        let was = self.glass.docked();
+        self.glass.dock(top, ear)?;
+        if (was > 0.0) != (top > 0.0) {
+            self.glass.move_to(self.shape(cx, self.rect), None)?;
+        }
+        Ok(())
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {

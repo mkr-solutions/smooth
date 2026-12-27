@@ -14,7 +14,7 @@ const LIST: f32 = 186.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    [(st.keeps(), Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
 /// The tab on show; the chosen one may have been switched off.
 fn tab(st: &State) -> Option<Tab> {
@@ -47,8 +47,11 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if h.timer {
         y += 52.0 + 10.0;
     }
-    if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
+    // One list needs no row to choose from.
+    match tabs(st).len() {
+        0 => {}
+        1 => y += LIST + 10.0,
+        _ => y += 36.0 + 10.0 + LIST + 10.0,
     }
     if h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
@@ -98,8 +101,10 @@ pub fn draw(ui: &mut Ui) {
                 (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
             })
             .collect();
-        ui.segments(a.cut_top(36.0), &items);
-        a.cut_top(10.0);
+        if items.len() > 1 {
+            ui.segments(a.cut_top(36.0), &items);
+            a.cut_top(10.0);
+        }
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
         if on == Tab::Todo {
@@ -109,6 +114,7 @@ pub fn draw(ui: &mut Ui) {
         let rows = rows(st, on);
         if rows == 0 {
             match on {
+                Tab::Stash if !st.stash_shown() => ui.empty(list, g::STASH, tr("Drop it here"), tr("Files and text wait here until you drag them out")),
                 Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
                 Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
                 Tab::Notes if st.notes_denied => {
@@ -119,7 +125,8 @@ pub fn draw(ui: &mut Ui) {
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
             }
         } else {
-            let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
+            // Under the stash and the notifications are buttons for all of them. A tray has none.
+            let extra = if on == Tab::Todo || on == Tab::Stash && !st.stash_shown() { 0.0 } else { 34.0 };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
@@ -256,7 +263,7 @@ fn timer(ui: &mut Ui, r: Rect) {
 
 fn rows(st: &State, t: Tab) -> usize {
     match t {
-        Tab::Stash => st.stash.items.len(),
+        Tab::Stash => st.stash.shown(st.stash_shown()).count(),
         Tab::Todo => st.todos.len(),
         Tab::Notes => st.notes.len(),
     }
@@ -285,7 +292,7 @@ pub fn body(ui: &mut Ui) {
     let h = row_height(t);
     match t {
         Tab::Stash => {
-            for i in &st.stash.items {
+            for i in st.stash.shown(st.stash_shown()) {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 let title = super::clips::title(i);
@@ -309,6 +316,9 @@ pub fn body(ui: &mut Ui) {
                     ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
                 }
             }
+            if !st.stash_shown() {
+                return;
+            }
             let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
             ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
             ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
@@ -322,7 +332,7 @@ pub fn body(ui: &mut Ui) {
                 r.cut_left(8.0);
                 let b = r.cut_left(20.0).center(18.0, 18.0);
                 if t.done {
-                    ui.p.fill(b, 6.0, c.accent);
+                    ui.accent(b, 6.0);
                     ui.p.icon(g::CHECK, b, 11.0, c.on_accent);
                 } else {
                     ui.p.stroke(b, 6.0, 1.6, c.faint);
@@ -380,7 +390,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             let on = d == st.day;
             let q = r.center(36.0, 36.0);
             if on {
-                ui.p.fill(q, 12.0, c.accent);
+                ui.accent(q, 12.0);
             } else if d == today {
                 ui.p.stroke(q, 12.0, 1.5, c.accent);
             }
@@ -428,4 +438,29 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_core::stash::StashKind;
+
+    #[test]
+    fn the_pill_is_a_tray_for_those_who_hide_the_stash() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.home = smooth_core::config::Home { stash: false, todo: false, notifications: false, ..st.cfg.home.clone() };
+        st.stash.push(StashKind::Text("copied".into()), 1, None);
+        // What was copied is not on show, and there is no list for it.
+        assert_eq!((tabs(&st), rows(&st, Tab::Stash)), (vec![], 0));
+        // Something is on its way to the pill: there is a place for it.
+        st.bringing = true;
+        assert_eq!((tabs(&st), rows(&st, Tab::Stash)), (vec![Tab::Stash], 0));
+        st.bringing = false;
+        st.stash.drop_in(StashKind::Files(vec!["a.txt".into()]), 2);
+        assert_eq!((tabs(&st), rows(&st, Tab::Stash)), (vec![Tab::Stash], 1));
+        // With the stash on show it is one of the things in there.
+        st.cfg.home.stash = true;
+        assert_eq!((tabs(&st), rows(&st, Tab::Stash)), (vec![Tab::Stash], 2));
+    }
 }

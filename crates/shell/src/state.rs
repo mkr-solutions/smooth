@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, Island};
+use smooth_core::config::{Agents, AppsOn, Config, Edge, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -430,6 +430,8 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    /// Something is being dragged onto the pill from another program.
+    pub bringing: bool,
     pub day: Date,
     pub month: bool,
     /// The button that a dragged app would go into if it was let go now.
@@ -457,7 +459,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
-            pal: Palette::new(true, accent, cfg.look.tint),
+            pal: State::palette(&cfg, true, accent),
             cfg,
             look,
             accent,
@@ -515,6 +517,7 @@ impl State {
             recent: vec![],
             timer: None,
             tab: Tab::Stash,
+            bringing: false,
             day: Date::of(now),
             month: false,
             onto: None,
@@ -542,6 +545,35 @@ impl State {
             Clock::Auto => self.look.h24,
             Clock::H24 => true,
             Clock::H12 => false,
+        }
+    }
+    /// The colours of everything, for a theme and an accent.
+    pub fn palette(cfg: &Config, dark: bool, accent: Color) -> Palette {
+        let p = Palette::new(dark, accent, cfg.look.tint);
+        if cfg.look.liquid {
+            p.liquid()
+        } else {
+            p
+        }
+    }
+    /// Whether Home lists the whole stash. Without it there is a tray, for what was dropped on the pill.
+    pub fn stash_shown(&self) -> bool {
+        self.cfg.home.stash
+    }
+    /// Whether Home has a list of kept things at all: the stash, or a tray with something in it or on its way.
+    pub fn keeps(&self) -> bool {
+        self.stash_shown() || self.bringing || self.stash.shown(false).next().is_some()
+    }
+    /// Whether the pill is at the top edge of the screen, away from the bar.
+    pub fn docked(&self) -> bool {
+        self.cfg.bar.docked()
+    }
+    /// The edge an island is at, and grows away from.
+    pub fn edge_of(&self, i: Island) -> Edge {
+        if i == Island::Pill && self.docked() {
+            Edge::Top
+        } else {
+            self.cfg.bar.edge
         }
     }
     pub fn clock(&self, minutes: i64) -> String {
@@ -735,6 +767,24 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn a_docked_pill_is_the_clock_and_has_its_own_edge() {
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert!(!st.docked());
+        assert_eq!((st.edge_of(Island::Pill), st.edge_of(Island::Apps)), (Edge::Bottom, Edge::Bottom));
+        st.cfg.bar.pill_on_top = true;
+        assert_eq!((st.pill(), st.docked()), (Pill::Idle, true));
+        assert_eq!((st.edge_of(Island::Pill), st.edge_of(Island::Apps)), (Edge::Top, Edge::Bottom));
+        // A bar at the top has the pill in its row, as ever.
+        st.cfg.bar.edge = Edge::Top;
+        assert!(!st.docked());
+        assert_eq!(st.edge_of(Island::Pill), Edge::Top);
+        // Liquid glass lets more through.
+        let plain = State::palette(&st.cfg, true, st.accent);
+        st.cfg.look.liquid = true;
+        assert!(State::palette(&st.cfg, true, st.accent).tint.0.a < plain.tint.0.a);
     }
     #[test]
     fn a_folder_is_one_button() {

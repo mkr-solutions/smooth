@@ -51,6 +51,19 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+*Liquid* glass is the same glass with less tint, a line that is bright where light from above would be caught (the upper lip, and again
+the lower one), a second, wider line inside it for the thickness of the glass, and a sheen on its upper part that is as tall on a
+panel as on an island. The compositor has no effect that bends what is behind, so nothing is bent. What is painted in the accent
+colour is a piece of coloured glass then (`Ui::accent`): lighter above, not quite opaque, with a line of light around it. A flat
+colour looks stuck on.
+
+A glass can be *docked* (`Glass::dock`): a sixth number makes all its parts run that far past its upper edge, while what is on it stays
+where it was. At the top of a screen its upper corners are then out of sight, and it grows out of the edge. Two small pieces, the ears,
+round it off towards the edge on both sides. They are a square with a circle taken away, drawn as a thick ring, since the compositor
+clips to no such shape; they have the tint but no blur under them, which nobody sees at that size. The line around a docked glass is
+one line: it starts at the edge of the screen, goes around an ear, down the side, and is no brighter there than on the ear. The upper
+lip, where the light would be, is out of sight.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
@@ -183,6 +196,24 @@ A dragged app gives way to its neighbours only once it is well past their middle
 together, and that needs the pointer to rest there for a moment, so that an app passing by on its way along the bar groups nothing.
 The button it would go into is lit meanwhile. Letting go makes the folder and opens it with the name selected, ready to be typed over.
 A folder left with one app is none: that app comes out too.
+
+## The island at the top
+
+With *Island at the top* the pill is not one of the row (`Bar::docked`, only for a bar at the bottom): `layout::islands` puts it in the middle
+of the top edge, docked, and the others close up. Everything that asked for the edge of the bar now asks for the edge of an island
+(`State::edge_of`) or of a place on the screen (`layout::edge_at`): what grows out of the pill grows down, what opens next to it opens
+below it. Start is far from there, so it opens over the apps, as it does with floating panels.
+
+It is all the same pill: with nothing to say it shows the time, which the status island then leaves out, and a pointer that rests on it
+opens Home, as one that carries files always did. Nothing has to be clicked, and it closes when the pointer leaves.
+
+Files and text can be dropped on the pill, wherever it is. They go to the stash and can be dragged out of Home again. Somebody who
+does not want to see in Home what they copied (*Home panel → Stash* off) still has a tray: what was dropped is marked as such
+(`StashItem::dropped`), Home lists only that, and only while there is some or something is on its way. A docked pill shows how many.
+
+Being at the other edge, it is in nobody's way when a window reaches the bar, so it stays while the rest hides. Over what is full screen it
+goes with the rest, and comes out for the same things as before. The pointer does not call it at the top: a browser in full screen has
+its own things there. It comes with the bar, from the edge at the bottom.
 
 ## Hiding
 

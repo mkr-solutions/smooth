@@ -55,6 +55,9 @@ pub struct StashItem {
     pub kind: StashKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
+    /// Brought here by hand, not copied.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
 }
 
 /// A part of the list.
@@ -208,7 +211,7 @@ impl Stash {
             Some(i) => self.items.remove(i),
             None => {
                 self.next += 1;
-                StashItem { id: self.next, at, pinned: false, kind, picture: None }
+                StashItem { id: self.next, at, pinned: false, kind, picture: None, dropped: false }
             }
         };
         new.at = at;
@@ -218,6 +221,18 @@ impl Stash {
         let image = new.is_image();
         self.items.insert(0, new);
         self.trim(image)
+    }
+    /// Something was put here by hand. Such things are kept in sight even for those who do not want to see what they copied.
+    pub fn drop_in(&mut self, kind: StashKind, at: i64) -> Vec<String> {
+        let gone = self.push(kind, at, None);
+        if let Some(i) = self.items.first_mut() {
+            i.dropped = true;
+        }
+        gone
+    }
+    /// What is on show: all of it, or only what was put here by hand.
+    pub fn shown(&self, all: bool) -> impl Iterator<Item = &StashItem> {
+        self.items.iter().filter(move |i| all || i.dropped)
     }
     /// Let go of the oldest ones of a kind while there are too many. The newest always stays.
     fn trim(&mut self, image: bool) -> Vec<String> {
@@ -304,6 +319,23 @@ mod tests {
     const SHOT: Picture = Picture { w: 8, h: 6, bytes: 900, shot: true };
 
     #[test]
+    fn what_was_dropped_is_told_from_what_was_copied() {
+        let mut s = Stash::default();
+        s.push(StashKind::Text("copied".into()), 1, None);
+        s.drop_in(StashKind::Files(vec!["a.txt".into()]), 2);
+        assert_eq!(s.shown(true).count(), 2);
+        assert_eq!(s.shown(false).map(|i| &i.kind).collect::<Vec<_>>(), [&StashKind::Files(vec!["a.txt".into()])]);
+        // Copying the same thing later moves it up; it is still the one that was dropped.
+        s.push(StashKind::Text("more".into()), 3, None);
+        s.push(StashKind::Files(vec!["a.txt".into()]), 4, None);
+        assert!(s.items[0].dropped && s.shown(false).count() == 1);
+        // It is written down only where it is so, and old lists read as before.
+        let text = serde_json::to_string(&s.items).unwrap();
+        assert_eq!(text.matches("dropped").count(), 1);
+        let back: Vec<StashItem> = serde_json::from_str(&text.replace(",\"dropped\":true", "")).unwrap();
+        assert!(back.iter().all(|i| !i.dropped));
+    }
+    #[test]
     fn moves_up_and_forgets() {
         let mut s = Stash::default();
         for i in 0..Stash::OTHERS {
@@ -369,7 +401,7 @@ mod tests {
     }
     #[test]
     fn knows_what_it_is() {
-        let of = |k| StashItem { id: 1, at: 0, pinned: false, kind: k, picture: None };
+        let of = |k| StashItem { id: 1, at: 0, pinned: false, kind: k, picture: None, dropped: false };
         assert_eq!(of(text(" https://a.example/x \n")).link(), Some("https://a.example/x"));
         assert_eq!(of(text("see https://a.example/x")).link(), None);
         assert!(of(text("#7aa2f7")).color().is_some() && of(text("#7aa2f")).color().is_none() && of(text("#general")).color().is_none());

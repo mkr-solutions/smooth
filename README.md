@@ -95,6 +95,12 @@ If the bar is at the top, panels open below it. Turn the switch off to let the i
 Every island except the apps can be hidden under *Settings → Bar → Islands*, and comes back to the place it had. A hidden pill still
 comes out for notifications, codes, screenshots and the volume. The settings stay open until you close them, so you can try things out meanwhile.
 
+*Settings → Bar → Island at the top* takes the pill out of the bar and makes it part of the top edge of the screen, in the middle. There it
+shows the time, and whatever the pill has to say: music, a notification, the volume, a timer. Rest the pointer on it and Home opens. Drag
+files or text onto it and they wait there until you drag them out again, also when the stash is switched off in Home. It stays when the bar hides. In a full-screen app it leaves with the bar and comes back with it.
+
+*Settings → Appearance → Liquid glass* makes the glass clearer and puts light on its edges.
+
 Over a film or another full-screen app, rest the pointer at the edge of the screen for a moment and the bar comes out. Games keep the
 edge to themselves. *Settings → Bar → Come out over full-screen apps* turns this off.
 

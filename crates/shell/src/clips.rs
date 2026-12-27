@@ -93,6 +93,11 @@ impl App {
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
     }
+    /// Keep what was dropped on the bar.
+    pub fn keep_dropped(&mut self, k: StashKind) {
+        let gone = self.st.stash.drop_in(k, util::now());
+        self.forget_pictures(gone);
+    }
     fn keep_as(&mut self, k: StashKind, p: Option<Picture>) {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);

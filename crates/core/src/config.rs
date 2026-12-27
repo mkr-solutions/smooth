@@ -175,6 +175,8 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// Clear, thick glass with light at its edges.
+    pub liquid: bool,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -198,6 +200,8 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
+    /// The pill is not in the row: it sits at the top edge of the screen, as if it were a part of it.
+    pub pill_on_top: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -254,6 +258,10 @@ impl Bar {
 }
 
 impl Bar {
+    /// Whether the pill is at the top edge while the bar is at the bottom. A bar at the top has it in its row.
+    pub fn docked(&self) -> bool {
+        self.pill_on_top && self.edge == Edge::Bottom
+    }
     pub fn app_folder(&self, id: u32) -> Option<&AppFolder> {
         self.app_folders.iter().find(|f| f.id == id)
     }
@@ -388,6 +396,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            liquid: false,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -408,6 +417,7 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
+            pill_on_top: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -618,6 +628,16 @@ mod tests {
         assert_eq!(c.bar.app_folder(alone).unwrap().apps, ["c"]);
         let c = Config::parse("[bar]\napp_folders = [{ id = 1, apps = [\"a\", \"b\"] }, { id = 1, apps = [\"c\"] }, { id = 2, apps = [\"a\"] }]");
         assert_eq!(c.bar.app_folders.iter().map(|f| f.apps.len()).collect::<Vec<_>>(), [2]);
+    }
+    #[test]
+    fn the_pill_docks_at_the_top_only_away_from_the_bar() {
+        let mut c = Config::default();
+        assert!(!c.bar.docked());
+        c.bar.pill_on_top = true;
+        assert!(c.bar.docked());
+        assert!(Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.docked());
+        c.bar.edge = Edge::Top;
+        assert!(!c.bar.docked());
     }
     #[test]
     fn a_hidden_island_comes_back_where_it_was() {

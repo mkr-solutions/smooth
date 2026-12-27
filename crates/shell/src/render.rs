@@ -5,8 +5,8 @@ use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::color::{rgb, Color};
+use smooth_core::config::{Agents, Config, Edge, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -86,6 +86,12 @@ pub fn run(args: &[String]) -> Result<()> {
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
+    // Any view in liquid glass.
+    if let Some(rest) = name.strip_prefix("liquid-") {
+        st.cfg.look.liquid = true;
+        st.pal = State::palette(&st.cfg, st.pal.dark, st.accent);
+        return pick(st, rest);
+    }
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "home" => What::Home,
@@ -148,6 +154,43 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "switcher" => What::Switcher,
         "windows" => What::Windows("Notes".into()),
+        "tray" | "tray-empty" | "docked-tray" => {
+            st.cfg.home = smooth_core::config::Home { stash: false, todo: false, notifications: false, calendar: false, timer: false, ..st.cfg.home.clone() };
+            st.track = None;
+            st.bringing = true;
+            if name != "tray-empty" {
+                for i in st.stash.items.iter_mut().filter(|i| matches!(i.kind, StashKind::Files(_) | StashKind::Text(_))) {
+                    i.dropped = true;
+                }
+            }
+            if name == "docked-tray" {
+                st.cfg.bar.pill_on_top = true;
+                (st.code, st.bringing) = (None, false);
+                st.events.clear();
+                st.own.clear();
+                st.agents = None;
+                return Some(vec![]);
+            }
+            What::Home
+        }
+        "docked" | "docked-music" | "docked-toast" => {
+            st.cfg.bar.pill_on_top = true;
+            st.code = None;
+            match name {
+                "docked" => {
+                    st.track = None;
+                    st.events.clear();
+                    st.own.clear();
+                    st.agents = None;
+                }
+                "docked-toast" => {
+                    st.track = None;
+                    st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+                }
+                _ => {}
+            }
+            return Some(vec![]);
+        }
         "folder" | "folder-named" | "folder-bar" | "folder-onto" | "menu-folder" | "menu-into" => {
             let apps: Vec<&str> = st.tasks[1..5].iter().map(|t| t.id.as_str()).collect();
             let id = st.cfg.bar.new_folder(&apps);
@@ -421,6 +464,11 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
+    if st.cfg.look.liquid {
+        let light = if st.pal.dark { 0.10 } else { 0.32 };
+        p.fill_gradient(r, radius, &[(0.0, Color::WHITE.alpha(light)), ((30.0 / r.h).min(1.0), Color::WHITE.alpha(0.0)), (1.0, Color::WHITE.alpha(0.0))], false);
+        p.stroke(r.inset(2.25, 2.25), (radius - 2.25).max(0.0), 2.5, Color::WHITE.alpha(if st.pal.dark { 0.07 } else { 0.2 }));
+    }
     p.stroke(r, radius, 1.0, st.pal.rim);
 }
 
@@ -474,6 +522,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
+        None if st.docked() => (1920.0, 230.0),
         None => (1920.0, 130.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -490,8 +539,14 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
+                    if st.edge_of(i) == Edge::Top && st.docked() {
+                        // Its glass goes on beyond the edge.
+                        glass(p, st, rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
+                        view(p, st, ctx, &what, r);
+                        continue;
+                    }
+                    let r = r.offset(0.0, h - ctx.h);
                     glass(p, st, r, views::radius(&what, r.h));
                     view(p, st, ctx, &what, r);
                 }
@@ -539,7 +594,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));
     }
-    st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
+    st.pal = State::palette(&st.cfg, dark, st.accent);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
         app("Microsoft.Windows.Explorer", "Explorer", ""),

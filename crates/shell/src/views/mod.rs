@@ -198,6 +198,14 @@ pub fn radius(w: &What, h: f32) -> f32 {
     }
 }
 
+/// The corners of what is docked to the edge of the screen. An island there is a tab that hangs from it, not a pill.
+pub fn docked_radius(w: &What, h: f32) -> f32 {
+    match w {
+        What::Island(_) => (h / 2.0).min(13.0),
+        _ => radius(w, h),
+    }
+}
+
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),

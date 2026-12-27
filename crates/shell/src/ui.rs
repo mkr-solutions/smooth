@@ -243,6 +243,17 @@ impl<'a, 'p> Ui<'a, 'p> {
         });
         self.out.spots.last_mut().unwrap()
     }
+    /// A surface in the accent colour. On liquid glass it is coloured glass: lighter above, a little of what is under it
+    /// comes through, and it has a line of light around it.
+    pub fn accent(&self, r: Rect, radius: f32) {
+        let c = self.c.accent;
+        if !self.st.cfg.look.liquid {
+            return self.p.fill(r, radius, c);
+        }
+        let stops = [(0.0, c.mix(Color::WHITE, 0.2).alpha(0.9)), (0.55, c.alpha(0.84)), (1.0, c.mix(Color::BLACK, 0.14).alpha(0.88))];
+        self.p.fill_gradient(r, radius, &stops, false);
+        self.p.stroke(r, radius, 1.0, Color::WHITE.alpha(0.26));
+    }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);
         self.spot(r, label, r.h / 2.0, act)
@@ -254,7 +265,10 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
         let q = (r.h / 2.0).min(14.0);
-        self.p.fill(r, q, bg);
+        match kind {
+            Kind::Primary => self.accent(r, q),
+            _ => self.p.fill(r, q, bg),
+        }
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),
             Some(gl) => {
@@ -275,7 +289,10 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
-        self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
+        match on {
+            true => self.accent(t, 12.0),
+            false => self.p.fill(t, 12.0, self.c.track),
+        }
         let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
         self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
     }
@@ -285,7 +302,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let q = r.h / 2.0;
         self.p.fill(r, q, self.c.track);
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-        self.p.fill(fill, q, self.c.accent);
+        self.accent(fill, q);
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }

@@ -41,10 +41,14 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    /// Pixels to a unit of the interface.
+    pub scale: f32,
+    /// Thick, clear glass: light is caught at its edges and lies on its upper part.
+    pub liquid: bool,
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, liquid: bool) -> Result<GlassStyle> {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
@@ -55,7 +59,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, scale, liquid })
     }
 }
 
@@ -92,13 +96,23 @@ pub struct Glass {
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
+    /// Light that lies on the upper part of liquid glass.
+    sheen: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
+    /// The thickness of liquid glass, seen at its edge.
+    band: CompositionSpriteShape,
+    /// The two pieces that lead a docked glass into the edge of the screen, and how large they are.
+    ears: RefCell<Option<([ShapeVisual; 2], f32)>>,
+    /// What its lines and ears are painted with.
+    skin: Cell<Option<Skin>>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
     anchor: Cell<(f32, f32)>,
+    /// How far it runs past its upper edge.
+    docked: Cell<f32>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
@@ -108,13 +122,23 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
 }
 
+#[derive(Clone, Copy)]
+struct Skin {
+    /// The colour of the glass where the ears are.
+    body: Color,
+    rim: Color,
+    dark: bool,
+    liquid: bool,
+    scale: f32,
+}
+
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
 impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in NAMES.iter().chain(&[h!("ax"), h!("ay")]) {
+        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("top"), h!("b")]) {
             props.InsertScalar(n, 0.0)?;
         }
         let expr = |e: &HSTRING| -> Result<ExpressionAnimation> {
@@ -122,11 +146,11 @@ impl Glass {
             x.SetReferenceParameter(h!("g"), &props)?;
             Ok(x)
         };
-        const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)";
+        const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay - g.top)";
         let pos2 = expr(&HSTRING::from(POS))?;
-        let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?;
-        let size = expr(h!("Vector2(g.w, g.h)"))?;
-        let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
+        let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay - g.top, 0)"))?;
+        let size = expr(h!("Vector2(g.w, g.h + g.top)"))?;
+        let radius = expr(h!("Vector2(Min(g.r, (g.h + g.top) / 2), Min(g.r, (g.h + g.top) / 2))"))?;
 
         let geo = c.CreateRoundedRectangleGeometry()?;
         geo.StartAnimation(h!("Offset"), &pos2)?;
@@ -138,8 +162,8 @@ impl Glass {
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
-        let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
-        for v in [&backdrop, &tint] {
+        let (backdrop, tint, sheen) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        for v in [&backdrop, &tint, &sheen] {
             v.StartAnimation(h!("Offset"), &pos3)?;
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
@@ -151,12 +175,20 @@ impl Glass {
         let rim = c.CreateShapeVisual()?;
         rim.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         let line = c.CreateRoundedRectangleGeometry()?;
-        line.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay + 0.5)"))?)?;
-        line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))"))?)?;
-        line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, g.h / 2) - 0.5, Min(g.r, g.h / 2) - 0.5)"))?)?;
+        line.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay - g.top + 0.5)"))?)?;
+        line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h + g.top - 1, 0))"))?)?;
+        line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, (g.h + g.top) / 2) - 0.5, Min(g.r, (g.h + g.top) / 2) - 0.5)"))?)?;
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
+        // A second line inside the first, `b` pixels wide.
+        let inner = c.CreateRoundedRectangleGeometry()?;
+        inner.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 1 + g.b / 2, g.py - g.h * g.ay - g.top + 1 + g.b / 2)"))?)?;
+        inner.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 2 - g.b, 0), Max(g.h + g.top - 2 - g.b, 0))"))?)?;
+        inner.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Max(Min(g.r, (g.h + g.top) / 2) - 1 - g.b / 2, 0), Max(Min(g.r, (g.h + g.top) / 2) - 1 - g.b / 2, 0))"))?)?;
+        let band = c.CreateSpriteShapeWithGeometry(&inner)?;
+        band.SetStrokeThickness(0.0)?;
+        rim.Shapes()?.Append(&band)?;
 
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
@@ -170,11 +202,16 @@ impl Glass {
             props,
             backdrop,
             tint,
+            sheen,
             shadow,
             rim,
+            band,
+            ears: RefCell::new(None),
+            skin: Cell::new(None),
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
+            docked: Cell::new(0.0),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
@@ -188,8 +225,8 @@ impl Glass {
     /// without this the text underneath would shine through. Call it before `style`.
     pub fn over(&self) -> Result<()> {
         let v = self.gfx.compositor.CreateSpriteVisual()?;
-        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay - g.top, 0)"))?)?;
+        v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h + g.top)"))?)?;
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
@@ -237,8 +274,8 @@ impl Glass {
             self.backdrop.SetOffset(Vector3::default())?;
             self.backdrop.SetSize(self.rim.Size()?)?;
         } else {
-            self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
-            self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+            self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay - g.top, 0)"))?)?;
+            self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h + g.top)"))?)?;
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -247,17 +284,72 @@ impl Glass {
         tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
         self.tint.SetBrush(&tint)?;
 
-        let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        let white = Color::WHITE;
+        if s.liquid {
+            // The sheen is as tall on a panel as on an island.
+            let sheen = self.down(&[(0.0, white.alpha(if p.dark { 0.10 } else { 0.32 })), (1.0, white.alpha(0.0))])?;
+            sheen.SetMappingMode(CompositionMappingMode::Absolute)?;
+            sheen.SetEndPoint(Vector2 { X: 0.0, Y: (30.0 * s.scale).round() })?;
+            self.sheen.SetBrush(&sheen)?;
+        } else {
+            self.sheen.SetBrush(None)?;
+        }
+        // The ears have no blur under them, and are too small for anyone to tell.
+        let body = if matches!(s.backdrop, Backdrop::Solid) { p.solid.mix(p.tint.0.alpha(1.0), p.tint.0.a) } else { p.tint.0 };
+        self.skin.set(Some(Skin { body, rim: p.rim, dark: p.dark, liquid: s.liquid, scale: s.scale }));
+        self.lines()?;
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
-        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - g.top - {r} + {}, 0)", (r * 0.18).round())))?)?;
+        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + g.top + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// A brush that goes from top to bottom.
+    fn down(&self, stops: &[(f32, Color)]) -> Result<CompositionLinearGradientBrush> {
+        let c = &self.gfx.compositor;
+        let b = c.CreateLinearGradientBrush()?;
+        b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        b.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+        for (at, col) in stops {
+            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(*at, ui_color(*col))?)?;
+        }
+        Ok(b)
+    }
+    /// The line around the glass. Light comes from above: on liquid glass the upper lip is bright, the sides are not, and
+    /// the lower lip catches some again. A docked glass has its upper lip out of sight, so its sides are as faint as the ears
+    /// that lead into them, and one line goes from the edge of the screen around all of it.
+    fn lines(&self) -> Result<()> {
+        let Some(k) = self.skin.get() else { return Ok(()) };
+        let docked = self.docked.get() > 0.0;
+        let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        let white = Color::WHITE;
+        let side = if k.liquid {
+            let top = if k.dark { 0.62 } else { 0.95 };
+            let (side, lip) = (white.alpha(top * 0.22), white.alpha(top * 0.6));
+            line.SetStrokeBrush(&self.down(&[(0.0, if docked { side } else { white.alpha(top) }), (0.5, side), (1.0, lip)])?)?;
+            let wide = (2.5 * k.scale).round();
+            self.props.InsertScalar(h!("b"), wide)?;
+            self.band.SetStrokeThickness(wide)?;
+            let deep = if k.dark { 0.13 } else { 0.4 };
+            // Where a docked glass leaves the edge, the second line comes in slowly.
+            self.band.SetStrokeBrush(&self.down(&[(0.0, white.alpha(if docked { 0.0 } else { deep })), (0.5, white.alpha(deep * 0.15)), (1.0, white.alpha(deep * 0.55))])?)?;
+            side
+        } else {
+            let (side, low) = (k.rim.alpha(k.rim.a * 0.6), k.rim.alpha(k.rim.a * 0.3));
+            line.SetStrokeBrush(&self.down(&[(0.0, if docked { side } else { k.rim }), (0.5, side), (1.0, low)])?)?;
+            self.band.SetStrokeThickness(0.0)?;
+            side
+        };
+        let c = &self.gfx.compositor;
+        if let Some((ears, _)) = &*self.ears.borrow() {
+            for v in ears {
+                for (i, col) in [k.body, side].into_iter().enumerate() {
+                    v.Shapes()?.GetAt(i as u32)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
@@ -278,6 +370,58 @@ impl Glass {
     fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
         [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
+    }
+
+    /// Let the glass run `top` pixels past its upper edge. At the top of a screen its upper corners are out of
+    /// sight that way, and it looks like a part of the edge. What is on it stays where it was.
+    /// Two small pieces, `ear` pixels each, round it off towards the edge on both sides, so that it comes out of it.
+    pub fn dock(&self, top: f32, ear: f32) -> Result<()> {
+        let was = self.docked.replace(top);
+        if was != top {
+            self.props.InsertScalar(h!("top"), top)?;
+        }
+        if self.ears.borrow().as_ref().map_or(0.0, |e| e.1) == ear {
+            return if (was > 0.0) != (top > 0.0) { self.lines() } else { Ok(()) };
+        }
+        let kids = self.root.Children()?;
+        if let Some((old, _)) = self.ears.take() {
+            for v in &old {
+                kids.Remove(v)?;
+            }
+            self.rim.SetClip(None)?;
+        }
+        if ear > 0.0 {
+            let c = &self.gfx.compositor;
+            let make = |right: bool| -> Result<ShapeVisual> {
+                let v = c.CreateShapeVisual()?;
+                // One pixel of it lies on the glass: there its line goes on as the line of the glass.
+                v.SetSize(Vector2 { X: ear + 1.0, Y: ear })?;
+                // What is left of a square when a circle around its outer lower corner is taken away.
+                let centre = Vector2 { X: if right { ear + 1.0 } else { 0.0 }, Y: ear };
+                for (radius, wide) in [(ear * 1.5, ear), (ear + 0.5, 1.0)] {
+                    let ring = c.CreateEllipseGeometry()?;
+                    ring.SetCenter(centre)?;
+                    ring.SetRadius(Vector2 { X: radius, Y: radius })?;
+                    let shape = c.CreateSpriteShapeWithGeometry(&ring)?;
+                    shape.SetStrokeThickness(wide)?;
+                    v.Shapes()?.Append(&shape)?;
+                }
+                let x = if right { "g.px - g.w * g.ax + g.w - 1".to_string() } else { format!("g.px - g.w * g.ax - {ear}") };
+                v.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3({x}, g.py - g.h * g.ay, 0)")))?)?;
+                kids.InsertBelow(&v, &self.rim)?;
+                Ok(v)
+            };
+            self.ears.replace(Some(([make(false)?, make(true)?], ear)));
+            // The line around the glass begins where the ears end.
+            let clip = c.CreateInsetClip()?;
+            clip.StartAnimation(h!("TopInset"), &self.expr(&HSTRING::from(format!("g.py - g.h * g.ay + {ear}")))?)?;
+            self.rim.SetClip(&clip)?;
+        }
+        self.lines()
+    }
+    /// How far it runs past its upper edge.
+    pub fn docked(&self) -> f32 {
+        self.docked.get()
     }
 
     /// Change the resting point without moving anything.

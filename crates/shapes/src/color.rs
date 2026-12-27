@@ -146,6 +146,13 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// The same colours for clear, thick glass: more of what is behind comes through, and its line is light.
+    pub fn liquid(mut self) -> Self {
+        let (top, bottom) = self.tint;
+        self.tint = (top.alpha(top.a * 0.66), bottom.alpha(bottom.a * 0.8));
+        self.rim = Color::WHITE.alpha(if self.dark { 0.42 } else { 0.9 });
+        self
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -232,6 +239,19 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn liquid_glass_is_clearer_and_only_that() {
+        for dark in [true, false] {
+            for strength in [0.3, 0.62, 0.95] {
+                let plain = Palette::new(dark, rgb(0x2f9bff), strength);
+                let p = plain.liquid();
+                assert!(p.tint.0.a < plain.tint.0.a && p.tint.1.a < plain.tint.1.a);
+                // More body below, where a panel has most of its words.
+                assert!(p.tint.1.a > p.tint.0.a && p.rim.a > plain.rim.a);
+                assert_eq!((p.text, p.accent, p.solid, p.tint.0.alpha(1.0)), (plain.text, plain.accent, plain.solid, plain.tint.0.alpha(1.0)));
+            }
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {

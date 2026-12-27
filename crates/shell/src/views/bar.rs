@@ -63,6 +63,8 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
+        // The clock of a docked pill is a small thing at the top of the screen.
+        Pill::Idle if st.docked() => 32.0,
         _ => PILL_H,
     }
 }
@@ -312,9 +314,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                // A docked pill has the time, so here is the day alone.
+                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, if st.docked() { c.text } else { c.dim });
+                if !st.docked() {
+                    f.gap(7.0);
+                    f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                }
             });
             f.gap(6.0);
             return;
@@ -572,6 +577,22 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
+        // Up there it is the clock of the screen.
+        Pill::Idle if st.docked() => {
+            f.gap(30.0);
+            f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+            // What was dropped on it is still there.
+            let held = st.stash.shown(false).count();
+            if held > 0 {
+                f.gap(9.0);
+                f.icon(g::STASH, 12.0, c.dim);
+                f.gap(3.0);
+                f.text(&held.to_string(), 12.0, 600, c.dim);
+                f.gap(18.0);
+            } else {
+                f.gap(30.0);
+            }
+        }
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));

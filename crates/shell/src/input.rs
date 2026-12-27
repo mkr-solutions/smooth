@@ -55,6 +55,8 @@ impl Grab {
 /// How close to the middle of an app another one has to be held, and for how long, until they come together.
 const OVER: f32 = 10.0;
 const HOLD: u64 = 220;
+/// How long the pointer rests on a docked pill before it opens.
+const OPEN: u64 = 220;
 /// How far out of its folder an app has to be dragged to leave it.
 const OUT: f32 = 14.0;
 /// Pointer travel that turns a click into a drag.
@@ -323,6 +325,9 @@ impl App {
         } else if self.shown.panel.is_none() && matches!(spot, Some((Act::Open(What::Shot), _))) {
             // Long enough for a pointer that only passes by.
             self.after(Tick::Tip, 140);
+        } else if self.shown.panel.is_none() && self.st.docked() && matches!(hit, Some((_, Slot::Bar(Island::Pill), _))) && matches!(spot, Some((Act::Toggle(What::Home), _))) {
+            // A docked pill opens under a pointer that stays.
+            self.after(Tick::Tip, OPEN);
         } else if windows.is_some() && self.shown.panel.is_none() || windows.is_none() && spot.is_some_and(|s| s.1.is_some()) {
             self.after(Tick::Tip, rest);
         }
@@ -350,11 +355,17 @@ impl App {
                 return;
             }
         }
+        if self.st.docked() && slot == Slot::Bar(Island::Pill) && matches!(s.act, Act::Toggle(What::Home)) && self.shown.panel.is_none() {
+            self.prepare(&What::Home);
+            return self.open_soft(What::Home, mon, r);
+        }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
         }
         if let Some(t) = s.tip.filter(|t| !t.is_empty()) {
-            if self.soft {
+            // Not for what is on the panel itself.
+            let inside = slot == Slot::Pop || matches!(slot, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i));
+            if self.soft && !inside {
                 self.close(false);
             }
             self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from: r });
@@ -705,7 +716,8 @@ impl App {
     }
     /// The settings may stay open meanwhile: they say that islands can be dragged.
     fn can_arrange(&self, n: usize, i: Island) -> bool {
-        self.screens[n].side == Side::Here && self.panel().is_none_or(stays) && self.is_island(n, Slot::Bar(i))
+        let docked = i == Island::Pill && self.st.docked();
+        self.screens[n].side == Side::Here && !docked && self.panel().is_none_or(stays) && self.is_island(n, Slot::Bar(i))
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
@@ -1358,9 +1370,12 @@ impl App {
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
                 let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
-                if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
+                // The pill is a place to put things down, whether or not the stash is on show: then it is a tray.
+                if on_pill && !self.st.bringing && self.panel().is_none_or(|w| *w == What::Home) {
+                    self.st.bringing = true;
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
-                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
+                    self.dirty |= topic::VIEW | topic::LISTS;
+                    if let (true, m, Some(r)) = (self.shown.panel.is_none(), self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
                     }
                 }
@@ -1372,10 +1387,11 @@ impl App {
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
         if !files.is_empty() {
-            self.keep(StashKind::Files(files));
+            self.keep_dropped(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
-            self.keep(StashKind::Text(t));
+            self.keep_dropped(StashKind::Text(t));
         }
+        self.st.tab = Tab::Stash;
         self.after(Tick::Unhover, 1200);
     }
     /// Asked for by a screen reader.
