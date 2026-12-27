@@ -846,6 +846,10 @@ impl Overlay {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
         }
+        // While windows are chosen from, a click anywhere else on this screen is ours: it means never mind.
+        if [&self.pop, &self.sheet].into_iter().flatten().any(|s| s.what == What::Switcher) {
+            v.push((0, 0, self.m.w, self.m.h, 0));
+        }
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
             if bounds != self.input_bounds {

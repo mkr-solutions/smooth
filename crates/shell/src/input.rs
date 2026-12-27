@@ -500,7 +500,13 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
-        let Some((slot, place)) = hit else { return };
+        let Some((slot, place)) = hit else {
+            // Beside the windows to choose from: never mind, as with Escape.
+            if self.panel() == Some(&What::Switcher) {
+                self.end_switch(true);
+            }
+            return;
+        };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             let bar = if let Slot::Bar(i) = slot { self.is_island(n, slot).then_some(i) } else { None };

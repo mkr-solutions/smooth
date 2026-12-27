@@ -72,7 +72,10 @@ pub fn draw(ui: &mut Ui) {
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
         ui.picture(&IconRef::App(id.clone()), t.cut_left(20.0).center(19.0, 19.0));
         t.cut_left(7.0);
-        if i < 9 {
+        if on {
+            // Where its number would be. Pointing chooses, so this is at hand for every window.
+            ui.icon_button(t.cut_right(20.0).center(20.0, 20.0), g::CLOSE, &format!("{} {name}", tr("Close")), Act::CloseWindow(*hwnd));
+        } else if i < 9 {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }
         if win.minimized {

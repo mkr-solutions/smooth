@@ -459,6 +459,20 @@ path with spaces that exists is one program).
 one window for each app, or only the app in front. The key above Tab is told by its scan code, since every layout calls it something else,
 and only while Alt is down and the switcher is ours. The panel waits `switcher.wait` before it shows, so that a quick press shows nothing.
 
+The order of use is the stack of windows, as the window manager keeps it, with one correction. A window that stays on top is at the
+head of that stack whether it was used or not, so a film in a corner would be what every quick press goes to. `App::recent` keeps the
+windows that were in front, and `core::switch::by_use` puts those on top where they belong, and one that was never in front last.
+
+The frame around the chosen window does not glide here as it does elsewhere: live pictures are drawn by the window manager above
+everything of ours, and the frame would pass behind them on its way (`surface::glides`).
+
+While the switcher shows, its screen takes clicks everywhere (`Screen::mask`), and one beside the windows closes it as Escape does.
+Without that the click went to whatever was below and the switcher stayed, since it has no focus to lose.
+
+A window found under another name than the shortcut that is pinned for it would get a second button next to the pin.
+`core::tasks::pin_of` gives it the pin's name when exactly one pinned shortcut has the name of the window, and an icon the user
+chose for an app is used wherever that app is shown (`State::icon`), not only on the bar.
+
 ## Windows of other programs
 
 `windows.borderless` and `windows.corners` are two attributes the window manager lets any program set on any window
