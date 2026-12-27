@@ -231,6 +231,21 @@ pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &
     (s.program.is_empty() && !s.file.is_empty() && !apps.iter().any(|a| a.0.eq_ignore_ascii_case(aumid))).then_some(&s.file)
 }
 
+/// The pin a window belongs to, if the name found for it is not that of a pin. A shortcut on the bar goes by its
+/// file when it is more than a program, while its window is found under the name both share: then there were two
+/// buttons for one thing. Only where exactly one pinned shortcut has that name; never by the program alone, which
+/// the profiles of a browser share.
+pub fn pin_of<'a>(found: &str, aumid: &str, pins: &'a [String], shortcuts: &[Shortcut]) -> Option<&'a str> {
+    let same = |a: &str, b: &str| !a.is_empty() && a.eq_ignore_ascii_case(b);
+    if let Some(p) = pins.iter().find(|p| same(p, found)) {
+        return Some(p).filter(|p| *p != found).map(|p| p.as_str());
+    }
+    let named = |p: &&String| shortcuts.iter().any(|s| same(&s.file, p) && (same(&s.id, found) || same(&s.id, aumid)));
+    let mut of = pins.iter().filter(named);
+    let first = of.next()?;
+    of.next().is_none().then_some(first.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,6 +377,23 @@ mod tests {
         assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
         assert_eq!(mend(&good, &shortcuts, &apps), good);
         assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
+    }
+    #[test]
+    fn a_window_goes_to_the_shortcut_that_is_pinned_for_it() {
+        let link = |id: &str, file: &str| Shortcut { id: id.into(), program: String::new(), file: file.into() };
+        let shortcuts = [link("Chat.App", r"C:\Pins\Chat.lnk"), link("Browser", r"C:\Pins\Browser.lnk"), link("Browser", r"C:\Pins\Work.lnk")];
+        let pins = s(&[r"C:\Pins\Chat.lnk", "Edit", r"C:\Pins\Browser.lnk"]);
+        // Found by its program, pinned by its shortcut: one button.
+        assert_eq!(pin_of(r"C:\Chat\chat.exe", "Chat.App", &pins, &shortcuts), Some(r"C:\Pins\Chat.lnk"));
+        assert_eq!(pin_of("chat.app", "", &pins, &shortcuts), Some(r"C:\Pins\Chat.lnk"));
+        // A pin of its own stays, and so does what is not pinned at all.
+        assert_eq!(pin_of("Edit", "Edit", &pins, &shortcuts), None);
+        assert_eq!(pin_of("edit", "", &pins, &shortcuts), Some("Edit"), "only the letters differ");
+        assert_eq!(pin_of(r"C:\Other\other.exe", "", &pins, &shortcuts), None);
+        // Two pinned shortcuts with one name: nobody can say which.
+        let both = s(&[r"C:\Pins\Browser.lnk", r"C:\Pins\Work.lnk"]);
+        assert_eq!(pin_of("Browser", "Browser", &both, &shortcuts), None);
+        assert_eq!(pin_of("Browser", "Browser", &pins, &shortcuts), Some(r"C:\Pins\Browser.lnk"));
     }
     #[test]
     fn profiles_of_a_browser_stay_apart() {
