@@ -200,6 +200,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "switcher" => What::Switcher,
+        "overview" => {
+            st.overview = true;
+            What::Switcher
+        }
         "windows" => What::Windows("Notes".into()),
         "tray" | "tray-empty" | "docked-tray" => {
             st.cfg.home = smooth_core::config::Home { stash: false, todo: false, notifications: false, calendar: false, timer: false, ..st.cfg.home.clone() };

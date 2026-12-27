@@ -231,7 +231,6 @@ pub enum Act {
     Toggle(What),
     Close,
     App(String),
-    Windows(String),
     Launch(String),
     Admin(String),
     NewWindow(String),
@@ -299,6 +298,8 @@ pub enum Act {
     More(usize),
     /// Open a profile of Windows Terminal: what to start it with, and whether as administrator.
     Profile(String, bool),
+    /// Every window side by side, or those of one app.
+    Overview(Option<String>),
     /// Make a quick button, or a script, of what is written in the fields for it.
     AddTile,
     AddScript,
@@ -588,6 +589,8 @@ pub struct State {
     /// The first row of its list that is in view.
     pub first: usize,
     pub profiles: Vec<smooth_core::palette::Profile>,
+    /// The windows to switch between are there to look at: they stay until one is chosen, with no key held.
+    pub overview: bool,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
@@ -686,6 +689,7 @@ impl State {
             pages: vec![],
             first: 0,
             profiles: vec![],
+            overview: false,
             clips: vec![],
             sort: Sort::All,
             selected: 0,

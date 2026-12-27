@@ -161,7 +161,8 @@ impl App {
         match c {
             Corner::Nothing => {}
             Corner::Desktop => self.show_desktop(),
-            Corner::Windows => {
+            Corner::Windows => self.overview(None),
+            Corner::TaskView => {
                 self.close(false);
                 keys::all_windows();
             }
@@ -1097,6 +1098,14 @@ impl App {
         if self.shown.panel.is_none() && self.shown.menu.is_none() {
             return;
         }
+        // The windows to look at take the keys that they take while Alt is held, and letters look for one of them.
+        if self.st.overview && self.panel() == Some(&What::Switcher) && self.shown.menu.is_none() {
+            self.key_used = true;
+            return match k {
+                VK_TAB => self.choose(if shift { -1 } else { 1 }),
+                _ => self.switch_key(k),
+            };
+        }
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         let palette = self.panel() == Some(&What::Palette) && !menu;
@@ -1489,7 +1498,35 @@ impl App {
             self.clear_switch();
         }
     }
+    /// Every window side by side, to look at and to choose from: it stays until one is chosen, or is asked for
+    /// again. `app`: only the windows of this app.
+    pub fn overview(&mut self, app: Option<String>) {
+        if self.panel() == Some(&What::Switcher) {
+            return self.end_switch(true);
+        }
+        self.windows();
+        // Asked for from a panel of ours, the window in front is the one that was before it.
+        let front = Some(wins::foreground()).filter(|f| !self.screens.iter().any(|s| s.input == *f)).unwrap_or(self.before);
+        let st = &self.st;
+        let all: Vec<smooth_core::switch::Entry> = st
+            .wins
+            .iter()
+            .map(|w| smooth_core::switch::Entry { win: w.hwnd, app: st.owner.get(&w.hwnd).cloned().unwrap_or_default(), minimised: w.minimized, here: true, topmost: w.topmost })
+            .collect();
+        let list = smooth_core::switch::overview(&smooth_core::switch::by_use(all, &self.recent), app.as_deref());
+        if list.is_empty() {
+            self.close(false);
+            return self.hint(crate::ui::g::WINDOW, tr("No windows"), "", false);
+        }
+        self.cancel(Tick::Switcher);
+        self.st.selected = list.iter().position(|w| *w == front).unwrap_or(0);
+        (self.switch_all, self.st.switch) = (list.clone(), list);
+        self.st.drafts.remove(&Field::Filter);
+        self.st.overview = true;
+        self.open(What::Switcher, Some(self.here()), None);
+    }
     pub fn clear_switch(&mut self) {
+        self.st.overview = false;
         self.cancel(Tick::Switcher);
         keys::SWITCHING.store(false, Relaxed);
         self.st.switch.clear();

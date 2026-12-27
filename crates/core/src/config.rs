@@ -178,6 +178,8 @@ pub struct General {
     pub name: String,
     pub size: Size,
     pub replace_taskbar: bool,
+    /// A click on the wallpaper puts the windows aside, and another one brings them back.
+    pub wallpaper_click: bool,
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
@@ -507,12 +509,15 @@ pub enum Corner {
     #[default]
     Nothing,
     Desktop,
+    /// Every window side by side, in pictures of our own.
     Windows,
+    /// What Windows shows for Win+Tab, with its desktops.
+    TaskView,
     Start,
     Lock,
 }
 impl Corner {
-    pub const ALL: [Corner; 5] = [Corner::Nothing, Corner::Desktop, Corner::Windows, Corner::Start, Corner::Lock];
+    pub const ALL: [Corner; 6] = [Corner::Nothing, Corner::Desktop, Corner::Windows, Corner::TaskView, Corner::Start, Corner::Lock];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -892,6 +897,7 @@ impl Default for General {
             name: String::new(),
             size: Size::Normal,
             replace_taskbar: true,
+            wallpaper_click: false,
             win_key: true,
             alt_tab: true,
             media_keys: true,

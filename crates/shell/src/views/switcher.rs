@@ -7,11 +7,12 @@ use smooth_core::rect;
 const PAD: f32 = 16.0;
 const HEAD: f32 = 32.0;
 
-/// Columns and tile size for `n` windows on this screen.
-fn grid(n: usize, ctx: Ctx) -> (usize, f32, f32) {
+/// Columns and tile size for `n` windows on this screen. `large`: they are there to look at, and take the screen.
+fn grid(n: usize, ctx: Ctx, large: bool) -> (usize, f32, f32) {
     let n = n.max(1);
-    let room = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD);
-    let tile = |cols: usize| (room.0 / cols as f32).min(330.0).min((room.1 / n.div_ceil(cols) as f32 - HEAD) * 1.6);
+    let (part, most) = if large { ((0.94, 0.84), 620.0) } else { ((0.86, 0.74), 330.0) };
+    let room = (ctx.w * part.0 - 2.0 * PAD, ctx.h * part.1 - 2.0 * PAD);
+    let tile = |cols: usize| (room.0 / cols as f32).min(most).min((room.1 / n.div_ceil(cols) as f32 - HEAD) * 1.6);
     // As big as possible while everything fits. Several ways to do that: rather wide than tall, and full rows.
     let most = (1..=n.min(9)).map(tile).fold(0.0, f32::max);
     let shape = |cols: usize| {
@@ -36,7 +37,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if n == 0 {
         return (380.0, 130.0 + filter);
     }
-    let (cols, w, h) = grid(n, ctx);
+    let (cols, w, h) = grid(n, ctx, st.overview);
     ((cols as f32 * w + 2.0 * PAD).max(260.0), n.div_ceil(cols) as f32 * h + 2.0 * PAD + filter)
 }
 
@@ -52,7 +53,7 @@ pub fn draw(ui: &mut Ui) {
     if st.switch.is_empty() {
         return ui.empty(a, g::WINDOW, tr("No windows"), if st.draft(Field::Filter).is_empty() { "" } else { tr("Nothing matches") });
     }
-    let (cols, w, h) = grid(st.switch.len(), ui.ctx);
+    let (cols, w, h) = grid(st.switch.len(), ui.ctx, st.overview);
     let left = a.cx() - cols as f32 * w / 2.0;
     for (i, hwnd) in st.switch.iter().enumerate() {
         let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
@@ -65,7 +66,7 @@ pub fn draw(ui: &mut Ui) {
             ui.p.fill(r, 16.0, c.card);
         }
         // With one for each app it stands for the app, not for this window of it.
-        let name = if st.cfg.switcher.per_app && !id.is_empty() { st.app_name(&id) } else { win.title.clone() };
+        let name = if st.cfg.switcher.per_app && !st.overview && !id.is_empty() { st.app_name(&id) } else { win.title.clone() };
         let s = ui.spot(r, &name, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
@@ -127,9 +128,13 @@ mod tests {
         for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (1080.0, 1920.0), (2560.0, 1440.0)] {
             let ctx = Ctx { apps: 0, monitor: 0, w, h };
             for n in 1..60 {
-                let (cols, tw, th) = grid(n, ctx);
+                let (cols, tw, th) = grid(n, ctx, false);
                 assert!(cols as f32 * tw + 2.0 * PAD <= w && n.div_ceil(cols) as f32 * th + 2.0 * PAD <= h * 0.8, "{n} on {w}x{h}");
                 assert!(tw > 40.0, "{n} on {w}x{h}: {tw}");
+                // To look at they are larger, and still all there.
+                let (cols, lw, lh) = grid(n, ctx, true);
+                assert!(cols as f32 * lw + 2.0 * PAD <= w && n.div_ceil(cols) as f32 * lh + 2.0 * PAD <= h * 0.9, "{n} on {w}x{h}");
+                assert!(lw >= tw, "{n} on {w}x{h}: {lw} {tw}");
             }
         }
     }
@@ -145,7 +150,7 @@ mod tests {
     #[test]
     fn wide_rather_than_tall() {
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
-        let cols = |n| grid(n, ctx).0;
+        let cols = |n| grid(n, ctx, false).0;
         assert_eq!((cols(1), cols(2), cols(3), cols(4)), (1, 2, 3, 2));
         assert_eq!((cols(5), cols(6), cols(7), cols(8), cols(9)), (3, 3, 4, 4, 3));
     }

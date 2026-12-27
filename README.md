@@ -68,6 +68,11 @@ others, like a film in a corner, counts as used when it was used, not always. Un
 whether minimised windows are among them, at the end or left out, only the windows of this screen, one window for each app, and how soon the
 windows show.
 
+**All windows** side by side, larger and with no key to hold, like Mission Control on a Mac: push the pointer into a corner of the
+screen that is set to it, type `all windows` into Start, or choose *All windows* in the menu of an app for the windows of that app
+alone. A click, a number or Enter goes to a window, Delete closes one, typing narrows them down, and Escape or a click beside them
+leaves everything as it was.
+
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
 quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
 this pace. The numbers come from what other programs keep on your computer: [T3 Code](https://github.com/pingdotgg/t3code)
@@ -126,7 +131,10 @@ makes maximised windows start below it, so it never covers their tabs and button
 one strip of glass with the app in front on the left, tray and status on the right as plain text, the island in its middle, and the apps staying at the bottom as a dock. It stays when the bar hides. In a full-screen app it leaves with the bar and comes back with it.
 
 *Settings → General → Screen corners* lets a corner of the screen do something when you push the pointer into it: show the desktop, show
-all windows, open Start, or lock. *Sensitivity* sets how long the pointer has to stay there.
+all windows, open the Task View of Windows, open Start, or lock. *Sensitivity* sets how long the pointer has to stay there. *Click the
+wallpaper to show the desktop*, below them, puts every window aside when you click between the icons of the desktop and brings them
+back with the next click, as on a Mac. It is off until you want it: while it is on, Smooth hears every click of the mouse, and looks
+at nothing but whether one landed on the wallpaper.
 
 *Settings → Appearance → Liquid glass* makes the glass clearer and puts light on its edges.
 

@@ -39,6 +39,14 @@ pub fn list(all: &[Entry], opt: &Switcher, only: Option<&str>) -> Vec<isize> {
     v.into_iter().map(|e| e.win).collect()
 }
 
+/// Every window side by side, to look at and to choose from, and not only those that Alt+Tab goes through: of all
+/// screens, each window on its own, the ones that are shown before those that are put away. `only`: just this app.
+pub fn overview(all: &[Entry], only: Option<&str>) -> Vec<isize> {
+    let mut v: Vec<&Entry> = all.iter().filter(|e| only.is_none_or(|a| e.app == a)).collect();
+    v.sort_by_key(|e| e.minimised);
+    v.into_iter().map(|e| e.win).collect()
+}
+
 /// Where to begin, so that the first step lands on the window to go to. With the window in front at the head of the
 /// list that is the next one; without it, as when it is on another screen, the head itself.
 pub fn start(list: &[isize], front: isize, back: bool) -> usize {
@@ -55,6 +63,12 @@ mod tests {
     fn all() -> Vec<Entry> {
         let e = |win, app: &str, minimised, here| Entry { win, app: app.into(), minimised, here, topmost: false };
         vec![e(1, "edit", false, true), e(2, "web", true, true), e(3, "edit", false, false), e(4, "web", false, true), e(5, "mail", true, false)]
+    }
+    #[test]
+    fn the_overview_has_every_window() {
+        assert_eq!(overview(&all(), None), [1, 3, 4, 2, 5]);
+        assert_eq!(overview(&all(), Some("web")), [4, 2]);
+        assert!(overview(&all(), Some("none")).is_empty());
     }
     #[test]
     fn as_they_were_used_when_nothing_is_set() {

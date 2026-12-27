@@ -86,7 +86,6 @@ impl App {
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id, at.monitor),
-            Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
@@ -343,6 +342,7 @@ impl App {
                     self.enter(Sub::More(Box::new(h)));
                 }
             }
+            Act::Overview(app) => self.overview(app),
             Act::Profile(args, admin) => {
                 self.expect();
                 self.close(false);

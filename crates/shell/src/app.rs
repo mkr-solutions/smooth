@@ -277,6 +277,8 @@ pub struct App {
     pub recent: Vec<isize>,
     /// The app that something from another program is held over, and whether its window has come forward for it.
     pub sprung: Option<(String, bool)>,
+    /// When a panel was closed last.
+    closed: Option<Instant>,
     quit: bool,
 }
 
@@ -413,6 +415,7 @@ impl App {
             pins_were: vec![],
             recent: vec![],
             sprung: None,
+            closed: None,
             quit: false,
         };
         a.tidy();
@@ -428,6 +431,7 @@ impl App {
         a.take_over();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
+        a.watch_wallpaper();
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.watch_downloads();
@@ -1225,6 +1229,14 @@ impl App {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
             }
+            Msg::DeskClick(()) => {
+                // A click that put a panel away has done what it was for.
+                if self.shown.panel.is_some() || self.shown.menu.is_some() {
+                    self.close(false);
+                } else if !self.game && self.closed.is_none_or(|t| t.elapsed() > Duration::from_millis(700)) {
+                    self.show_desktop();
+                }
+            }
             Msg::FilesOf(id, v) => {
                 let new = Some((id, v));
                 if st.files_of != new {
@@ -1623,6 +1635,12 @@ impl App {
         self.apps_again = vec![10_000, 4000];
         self.later(Tick::Apps, ms);
     }
+    /// Listen for clicks on the wallpaper where the user wants the desktop shown that way. Not beside the taskbar of
+    /// Windows, where a second copy would undo what the first one did.
+    fn watch_wallpaper(&self) {
+        let on = self.st.cfg.general.wallpaper_click && !self.run.trial && !self.run.hands_off;
+        smooth_platform::desk::watch(on, self.link.post(Msg::DeskClick));
+    }
     fn refresh_search(&mut self) {
         let q = self.st.draft(Field::Search).to_string();
         if self.panel() == Some(&What::Palette) {
@@ -1938,6 +1956,10 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        // Something else takes the place of the windows that were there to look at.
+        if self.st.overview && what != What::Switcher {
+            self.clear_switch();
+        }
         self.clear_tray_menu();
         self.close_menu();
         self.cancel(Tick::Unhover);
@@ -1993,7 +2015,7 @@ impl App {
         self.dirty |= topic::VIEW;
         // A game can keep recentering the pointer until it loses foreground focus.
         let switcher = what == What::Switcher;
-        if !self.run.hands_off && (!switcher || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
+        if !self.run.hands_off && (!switcher || self.st.overview || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 let front = wins::foreground();
                 if front != h {
@@ -2114,6 +2136,7 @@ impl App {
             self.set(|c| c.general.welcomed = true);
         }
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
+        self.closed = Some(Instant::now());
         self.focus = None;
         self.soft = false;
         self.st.bringing = false;
@@ -2488,6 +2511,9 @@ impl App {
         }
         if now.search.launchpad != was.search.launchpad {
             self.icon_size();
+        }
+        if now.general.wallpaper_click != was.general.wallpaper_click {
+            self.watch_wallpaper();
         }
         if now.look.genie != was.look.genie {
             self.own_animation(true);

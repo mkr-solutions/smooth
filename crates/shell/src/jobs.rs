@@ -52,6 +52,8 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
+    /// The wallpaper was clicked, between the icons.
+    DeskClick(()),
     /// The files an app opened last.
     FilesOf(String, Vec<(String, String)>),
     /// Files were dropped on an app.

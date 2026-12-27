@@ -247,6 +247,7 @@ pub fn corner_name(c: Corner) -> &'static str {
         Corner::Nothing => tr("Off"),
         Corner::Desktop => tr("Show desktop"),
         Corner::Windows => tr("All windows"),
+        Corner::TaskView => tr("Task View"),
         Corner::Start => tr("Start"),
         Corner::Lock => tr("Lock"),
     }
@@ -328,6 +329,7 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("Push the pointer into a corner of the screen and this happens. Not over anything that is full screen."));
+            l.toggle(tr("Click the wallpaper to show the desktop"), tr("Another click brings the windows back"), cfg.general.wallpaper_click, |c| c.general.wallpaper_click ^= true);
         }
         Page::Arrange => {
             l.section(tr("Islands on the bar"));

@@ -283,7 +283,7 @@ reaches it), whether the pointer called it back, whether something of it is open
 ## Corners of the screen
 
 A corner of the screen can do something when the pointer is pushed into it (*Settings → General → Screen corners*): show the desktop, show
-all windows, open Start, lock. Each such corner has a window of its own, a few pixels large, that nobody sees; a corner that does nothing
+all windows, open the Task View of Windows, open Start, lock. Each such corner has a window of its own, a few pixels large, that nobody sees; a corner that does nothing
 has none. The window for clicks is not made larger for this: one that covers a screen is taken for a program in full screen. Where the
 pointer is, not which window heard it, says whether it is in a corner, since the thread that calls the bar back runs through the lower ones.
 
@@ -291,6 +291,16 @@ The pointer has to stay for a moment, so that one passing through does nothing, 
 How long is *Sensitivity* (`Corners::wait`, 60 to 1500 ms; the slider's upper half is for the short waits, where a little is felt most).
 Nothing happens while a mouse button is down: that is a window being carried there. Nothing happens over what is full screen either, where
 a pointer is put into the corner to be out of the way.
+
+A click on the wallpaper shows the desktop where the user asked for that (`platform::desk`), and the next one brings the windows
+back: both are the toggle of Explorer, which knows which windows it put away. Only a hook hears a click on the desktop of another
+program, so there is one for the mouse while the setting is on, and none otherwise. It passes on where the button went down and
+came up and does nothing else, since every step of the mouse waits for it. Its thread then asks what is there: the desktop, and
+by its accessibility the list of icons itself and not one of them. That is asked when the button goes down, because a window that
+closes under a click leaves the wallpaper behind. A press that travels is a frame around icons, a key held with it selects, the
+second half of a double click is not another click, a click that put a panel of ours away has done what it was for, and whatever
+cannot be asked counts as an icon. Not with `--try`, where the
+copy in use would undo what this one did.
 
 ## Start across the screen
 
@@ -481,6 +491,11 @@ everything of ours, and the frame would pass behind them on its way (`surface::g
 While the switcher shows, its screen takes clicks everywhere (`Screen::mask`), and one beside the windows closes it as Escape does.
 Without that the click went to whatever was below and the switcher stayed, since it has no focus to lose.
 
+The same view shows all windows to look at (`App::overview`, `State::overview`): asked for by a corner of the screen, by name in
+the search, or for one app from its menu. There is no key held that could end it, so it takes the keyboard like any panel and
+stays until a window is chosen or it is sent away; the keys are those of `switch_key`. It has every window of every screen, each
+on its own whatever Alt+Tab is set to, the shown ones first (`core::switch::overview`), and its tiles may take most of the screen.
+
 A window found under another name than the shortcut that is pinned for it would get a second button next to the pin.
 `core::tasks::pin_of` gives it the pin's name when exactly one pinned shortcut has the name of the window, and an icon the user
 chose for an app is used wherever that app is shown (`State::icon`), not only on the bar.
@@ -550,3 +565,5 @@ made of. `State::icon` then gives the drawing where it would give the icon of th
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.
+- A window that grows out of its icon when it opens and shrinks into it when it closes: another program shows its window when it
+  likes, and of a window that closed there is no picture left. Minimising is different, the window is still there.
