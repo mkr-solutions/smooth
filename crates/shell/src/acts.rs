@@ -60,14 +60,19 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
+                let from = match (&w, &self.shown.panel) {
+                    (What::Windows(_), _) => Some(at.from),
+                    // Deeper into a folder, or back: the panel stays over the same button.
+                    (What::Stack(_), Some(p)) if matches!(p.what, What::Stack(_)) => Some(p.from),
+                    _ => None,
+                };
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps) | What::Folder(_))).then_some(at.from);
+                    let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps) | What::Folder(_) | What::Stack(_))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -128,6 +133,12 @@ impl App {
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
+            }
+            Act::AddFolder => jobs::choose_folder(&self.link),
+            Act::AddDownloads => jobs::bin(&self.link, jobs::Bin::Downloads),
+            Act::EmptyBin => {
+                self.close(false);
+                jobs::bin(&self.link, jobs::Bin::Empty);
             }
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);

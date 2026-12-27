@@ -32,7 +32,7 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
-        take: Option<u64>,
+        take: Option<Take>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
@@ -65,6 +65,8 @@ const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
+/// How far beside its island something has to be to have left it.
+const AWAY: f32 = 24.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
@@ -192,14 +194,14 @@ impl App {
                 self.point(n, Some((x, y)));
                 self.point_clip();
             }
-            Grab::Press { slot, place, x: px, y: py, take: Some(id), button: Button::Left, .. } => {
+            Grab::Press { slot, place, x: px, y: py, take: Some(what), button: Button::Left, .. } => {
                 if (x - px).hypot(y - py) > TAKE_DRAG {
-                    let (id, slot, place, scale) = (*id, *slot, *place, self.screens[n].scale);
+                    let (what, slot, place, scale) = (what.clone(), *slot, *place, self.screens[n].scale);
                     self.grab = Grab::None;
                     self.squeeze(n, slot, false);
                     self.feel(n, slot, place, None);
                     self.point(n, None);
-                    self.take_out(id, scale);
+                    self.take_out(what, scale);
                 }
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
@@ -208,10 +210,11 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
-                    (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG => {
-                        let place = *place;
+                    (Slot::Bar(i), Some(key)) if far > APP_DRAG => {
+                        let (i, place) = (*i, *place);
                         self.hide_tip();
-                        self.feel(n, Slot::Bar(Island::Apps), place, None);
+                        self.squeeze(n, Slot::Bar(i), false);
+                        self.feel(n, Slot::Bar(i), place, None);
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
@@ -255,6 +258,12 @@ impl App {
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
                 self.place_caret(n, slot, f, x, true);
+            }
+            // Taken out of its island, a folder brings the others along.
+            Grab::App(key, _) if self.holder(key) == Island::Folders && self.beside(n, Island::Folders, x) && self.can_arrange(n, Island::Folders) => {
+                self.drop_app(n, &key.clone());
+                self.grab = Grab::Island(Island::Folders);
+                self.drag_island(n, Island::Folders, x);
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Inside(..) => self.drag_inside(n, x, y),
@@ -489,7 +498,7 @@ impl App {
                     self.squeeze(n, slot, true);
                 }
                 self.feel(n, slot, place, Some((x, y)));
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take }
+                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take.clone() }
             }
         };
     }
@@ -669,11 +678,24 @@ impl App {
         }
     }
 
+    /// The island of what is being moved.
+    fn holder(&self, key: &str) -> Island {
+        if self.st.cfg.bar.folders.iter().any(|f| f.path == key) {
+            Island::Folders
+        } else {
+            Island::Apps
+        }
+    }
+    /// Whether that is clearly outside an island.
+    fn beside(&self, n: usize, i: Island, x: f32) -> bool {
+        self.screens[n].island(i).is_some_and(|r| x < r.x - AWAY || x > r.right() + AWAY)
+    }
     fn drag_app(&mut self, n: usize, x: f32) {
         let Grab::App(id, _) = &self.grab else { return };
         let id = id.clone();
+        let slot = Slot::Bar(self.holder(&id));
         let scale = self.screens[n].scale;
-        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| {
             s.page.held = Some(id.clone());
             s.page.carry(&id, x - s.rect.x, None, scale)
         });
@@ -1459,9 +1481,24 @@ impl App {
             None => self.after(Tick::Unhover, 350),
         }
     }
-    pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
-        if !files.is_empty() {
+        let (x, y) = self.last;
+        let on = self.index(h).and_then(|n| {
+            let (x, y) = self.screens[n].desktop_point(x, y);
+            self.screens[n].hit(&self.st, x, y)
+        });
+        let bin = |a: &Self| {
+            let (n, (slot, place)) = (a.index(h)?, on?);
+            a.screens[n].spot(slot, place?).map(|(s, _)| s.pic.as_deref().is_some_and(|p| p.starts_with(crate::icons::BIN)))
+        };
+        if !files.is_empty() && bin(self) == Some(true) {
+            // Thrown away, and not kept.
+            crate::jobs::bin(&self.link, crate::jobs::Bin::Take(files));
+            return;
+        } else if !files.is_empty() && matches!(on, Some((Slot::Bar(Island::Apps | Island::Folders), _))) {
+            crate::jobs::dropped(&self.link, files);
+        } else if !files.is_empty() {
             self.keep_dropped(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep_dropped(StashKind::Text(t));

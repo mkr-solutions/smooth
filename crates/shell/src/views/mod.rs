@@ -1,6 +1,7 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod bar;
 pub mod clips;
+pub mod folder;
 pub mod home;
 pub mod menu;
 pub mod quick;
@@ -42,6 +43,7 @@ pub mod topic {
     pub const VIEW: u32 = 1 << 22;
     pub const UPDATE: u32 = 1 << 23;
     pub const PLAYERS: u32 = 1 << 24;
+    pub const FOLDER: u32 = 1 << 25;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -59,6 +61,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Weather => tr("Weather").into(),
         What::Windows(id) => st.app_name(id),
         What::Folder(id) => st.folder_name(*id),
+        What::Stack(p) => smooth_core::folder::name(p).into(),
         What::Carried(w) => st.wins.iter().find(|x| x.hwnd == *w).map_or(String::new(), |x| x.title.clone()),
         What::Settings(_) => tr("Settings").into(),
         What::Welcome(_) => smooth_core::APP.into(),
@@ -78,6 +81,8 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
+        What::Island(I::Folders) => ICONS | VIEW,
+        What::Stack(_) => FOLDER | ICONS | VIEW,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
@@ -169,6 +174,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) => widgets::size(st, ctx, w),
+        What::Stack(p) => folder::size(st, ctx, p),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
@@ -216,6 +222,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),
+        What::Stack(p) => folder::draw(ui, p),
         What::Quick(q) => quick::draw(ui, *q),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
@@ -239,6 +246,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Start => start::body(ui),
         What::Clips => clips::body(ui),
         What::Quick(q) => quick::body(ui, *q),
+        What::Stack(p) => folder::body(ui, p),
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Folder(_) => widgets::body(ui, w),

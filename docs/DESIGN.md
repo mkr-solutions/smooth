@@ -290,6 +290,25 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+## Folders
+
+`Island::Folders` is like the tray: it is on the bar only while there is something in it, so it cannot be hidden, only emptied. The panel
+is read anew on another thread each time it opens, because the disk may be asleep or at the other end of a network. An answer for a folder that is
+no longer open is thrown away. Nobody watches a folder: what arrives while it is open appears the next time.
+
+`core/folder.rs` decides the order, the names and where the way back ends. At most 240 entries are shown, chosen after sorting, and pictures
+are loaded only for those in sight. A file whose content is still in the cloud gets the icon of its kind, since looking into it would download it.
+What is dragged out is copied, never moved.
+
+A folder is moved within its island like an app. Dragged out of it, it brings the whole island along. Files dropped on the apps or folders
+are pinned if all of them are folders; everything else goes to the stash as before.
+
+The Recycle Bin (`bar.bin`) is the last one in that island. The shell draws its icon, full or empty, so the key of the picture says which
+(`icons::BIN`), and how many things are in it is asked once a minute and after anything of ours has touched it, only while it is on the bar.
+Files dropped on it are moved there with `SHFileOperationW` and `FOF_ALLOWUNDO`, never past it; emptying is left to
+`SHEmptyRecycleBinW`, which asks in the words of Windows before anything is gone. Both run on a thread of their own, since Windows may wait
+for an answer. A test that throws a file away is there but not run with the others: it leaves the file in the bin of whoever runs it.
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in

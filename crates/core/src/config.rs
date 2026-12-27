@@ -105,6 +105,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    Folders,
 }
 
 impl Island {
@@ -122,14 +123,19 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Folders,
     ];
     /// The last to go when the screen is too narrow for all of them.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
     }
-    /// Start and the open windows must stay within reach. Tray icons are there only if some were pinned.
+    /// Start and the open windows must stay within reach.
     pub fn can_hide(self) -> bool {
-        !matches!(self, Island::Apps | Island::Tray)
+        self != Island::Apps && !self.collects()
+    }
+    /// There only while the user has put something in it.
+    pub fn collects(self) -> bool {
+        matches!(self, Island::Tray | Island::Folders)
     }
 }
 
@@ -253,6 +259,8 @@ pub struct Bar {
     pub island_black: bool,
     /// Maximised windows begin below a docked pill, as they end above the bar.
     pub island_space: bool,
+    /// The Recycle Bin stands with the folders.
+    pub bin: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -271,6 +279,8 @@ pub struct Bar {
     pub tray_pins: Vec<String>,
     /// Several apps behind one icon.
     pub app_folders: Vec<AppFolder>,
+    /// They open in a panel of their own.
+    pub folders: Vec<Folder>,
 }
 
 /// Where its apps are on the bar, and in which order, is up to the order of all apps.
@@ -281,6 +291,14 @@ pub struct AppFolder {
     /// Empty until the user gives it one.
     pub name: String,
     pub apps: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Folder {
+    pub path: String,
+    /// What came last is first, instead of an order by name.
+    pub newest: bool,
 }
 
 impl Bar {
@@ -340,6 +358,28 @@ impl Bar {
             f.apps.retain(|a| a != app);
             f.apps.len() == n || f.apps.len() > 1
         });
+    }
+    pub fn add_folder(&mut self, f: Folder) {
+        if self.folders.iter().any(|x| crate::folder::same(&x.path, &f.path)) {
+            return;
+        }
+        self.folders.push(f);
+        if !self.order.contains(&Island::Folders) {
+            let at = self.order.iter().position(|i| *i == Island::Apps).map_or(self.order.len(), |i| i + 1);
+            self.order.insert(at, Island::Folders);
+        }
+    }
+    /// The Recycle Bin is the last of the folders, and brings their island along when there is none yet.
+    pub fn set_bin(&mut self, on: bool) {
+        self.bin = on;
+        if on && !self.order.contains(&Island::Folders) {
+            let at = self.order.iter().position(|i| *i == Island::Apps).map_or(self.order.len(), |i| i + 1);
+            self.order.insert(at, Island::Folders);
+        }
+    }
+    pub fn remove_folder(&mut self, path: &str) {
+        self.folders.retain(|f| f.path != path);
+        self.icons.remove(path);
     }
 }
 
@@ -474,6 +514,7 @@ impl Default for Bar {
             pill_on_top: false,
             island_black: false,
             island_space: false,
+            bin: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -487,6 +528,7 @@ impl Default for Bar {
             start_pins: None,
             tray_pins: vec![],
             app_folders: vec![],
+            folders: vec![],
         }
     }
 }
@@ -592,6 +634,12 @@ impl Config {
             f.apps.retain(|a| apps.insert(a.clone()));
             !f.apps.is_empty() && ids.insert(f.id)
         });
+        // Written by hand, a folder may be there twice, or without a path.
+        for f in std::mem::take(&mut self.bar.folders) {
+            if !f.path.trim().is_empty() {
+                self.bar.add_folder(f);
+            }
+        }
         seen.clear();
         self.bar.hidden.retain(|i| i.can_hide() && seen.insert(*i));
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
@@ -712,6 +760,37 @@ mod tests {
         assert!(Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.docked());
         c.bar.edge = Edge::Top;
         assert!(!c.bar.docked());
+    }
+    #[test]
+    fn folders_stand_next_to_the_apps() {
+        let folder = |p: &str| Folder { path: p.into(), newest: p.ends_with("Downloads") };
+        let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\", \"ai\"]");
+        assert!(c.bar.folders.is_empty() && !c.bar.order.contains(&Island::Folders));
+        for p in ["C:\\Downloads", "D:\\Work", "c:\\downloads\\"] {
+            c.bar.add_folder(folder(p));
+        }
+        assert_eq!(c.bar.folders, [folder("C:\\Downloads"), folder("D:\\Work")]);
+        assert!(c.bar.order.windows(2).any(|pair| pair == [Island::Apps, Island::Folders]));
+        c.bar.icons.insert("D:\\Work".into(), "C:\\x.png".into());
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.bar.order.rotate_right(1);
+        c.bar.remove_folder("D:\\Work");
+        assert!(c.bar.folders.len() == 1 && c.bar.icons.is_empty());
+        // Its place on the bar is kept.
+        let order = c.bar.order.clone();
+        c.bar.add_folder(folder("D:\\Work"));
+        assert_eq!(c.bar.order, order);
+        // The bin needs no folder beside it, and leaves the island where it is when it goes.
+        let mut b = Config::parse("[bar]\norder = [\"status\", \"apps\", \"ai\"]").bar;
+        b.set_bin(true);
+        assert!(b.bin && b.order.windows(2).any(|pair| pair == [Island::Apps, Island::Folders]));
+        b.set_bin(false);
+        b.set_bin(true);
+        assert_eq!(b.order.iter().filter(|i| **i == Island::Folders).count(), 1);
+        // One written by hand needs no more than its path.
+        let c = Config::parse("[bar]\nfolders = [{ path = \"C:\\\\a\" }, { path = \"\" }, { path = \"C:\\\\A\" }]");
+        assert_eq!(c.bar.folders, [folder("C:\\a")]);
+        assert!(c.bar.shows(Island::Folders));
     }
     #[test]
     fn a_hidden_island_comes_back_where_it_was() {

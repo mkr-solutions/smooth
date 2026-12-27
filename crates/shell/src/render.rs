@@ -252,6 +252,32 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
+        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "menu-bin" => {
+            let root = r"C:\Windows".to_string();
+            for (path, newest) in [(root.clone(), true), (r"C:\Users\Public\Pictures".into(), false)] {
+                st.cfg.bar.add_folder(smooth_core::config::Folder { path, newest });
+            }
+            let path = if name == "stack-inside" { format!(r"{root}\Web\Screen") } else { root.clone() };
+            let found = match name {
+                "stack-empty" => Some(vec![]),
+                "stack-gone" => None,
+                _ => os::files::list(&path),
+            };
+            st.folder = smooth_core::folder::Listing::new(&path, found, false);
+            match name {
+                "stack-bar" | "stack-bin" | "menu-bin" => {
+                    st.cfg.bar.set_bin(name != "stack-bar");
+                    st.bin = Some(3);
+                    if name == "menu-bin" {
+                        return Some(vec![What::Menu(Menu::Bin)]);
+                    }
+                    st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github | Island::Ai));
+                    return Some(vec![]);
+                }
+                "stack-menu" => What::Menu(Menu::Stack(root)),
+                _ => What::Stack(path),
+            }
+        }
         "quick" => What::Quick(Quick::Main),
         "tray-quick" | "tray-pins" | "tray-bar" => {
             for (id, label) in [

@@ -111,6 +111,12 @@ all windows, open Start, or lock.
 Over a film or another full-screen app, rest the pointer at the edge of the screen for a moment and the bar comes out. Games keep the
 edge to themselves. *Settings → Bar → Come out over full-screen apps* turns this off.
 
+**Folders** can stand on the bar next to the apps. Drop one on the apps, or choose it under *Settings → Bar → Folders*. A click opens what is
+in it: files open, folders open in place, and anything can be dragged from there into another program. Right-click the folder to see the newest
+first (Downloads begins that way), to give it an icon of its own, or to take it off the bar. Drag folders to arrange them, and out of their
+island to move all of them along the bar. *Downloads* is one click away there, and the **Recycle Bin** can stand at the end: drop files on it to
+throw them away, right-click it to empty it (Windows asks first).
+
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
 whether each shows all open apps or only those with a window on that screen.
 

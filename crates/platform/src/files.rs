@@ -1,7 +1,9 @@
 //! Finding files through the index Windows already keeps. Nothing is indexed here.
+use smooth_core::folder::Entry;
 use windows::core::*;
 use windows::Storage::Search::*;
 use windows::Storage::*;
+use windows::Win32::Storage::FileSystem::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -27,6 +29,57 @@ pub fn elsewhere(query: &str, max: usize) -> Vec<Hit> {
         }
     }
     out
+}
+
+/// What is in a folder, without what is hidden; `None` when it cannot be read.
+pub fn list(path: &str) -> Option<Vec<Entry>> {
+    use std::os::windows::fs::MetadataExt;
+    // `C:` alone is wherever this program happens to be on that disk.
+    let dir = if path.ends_with(':') { format!("{path}\\") } else { path.to_string() };
+    let seconds = |t: u64| (t / 10_000_000) as i64;
+    let all = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| {
+        // Comes with the name, so the files themselves are not touched.
+        let m = e.metadata().ok()?;
+        let is = |bits: FILE_FLAGS_AND_ATTRIBUTES| m.file_attributes() & bits.0 != 0;
+        (!is(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)).then(|| Entry {
+            name: e.file_name().to_string_lossy().into_owned(),
+            path: e.path().to_string_lossy().into_owned(),
+            folder: is(FILE_ATTRIBUTE_DIRECTORY),
+            changed: seconds(m.last_write_time().max(m.creation_time())),
+            away: is(FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS),
+        })
+    });
+    Some(all.collect())
+}
+/// The Recycle Bin, as the shell names it.
+pub const BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+/// How many things are in the Recycle Bin, on all disks.
+pub fn bin_count() -> Option<u64> {
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+    let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info).ok()? };
+    Some(info.i64NumItems.max(0) as u64)
+}
+/// Windows asks first, in its own words, and nothing is gone before the answer.
+pub fn empty_bin() {
+    unsafe {
+        let _ = windows::Win32::UI::Shell::SHEmptyRecycleBinW(None, PCWSTR::null(), 0);
+    }
+}
+/// Move files to the Recycle Bin, from where they can come back. Never past it: what does not fit there is asked about.
+pub fn recycle(files: &[String]) -> bool {
+    use windows::Win32::UI::Shell::*;
+    if files.is_empty() {
+        return false;
+    }
+    // One after the other, each ended by a zero, and one more zero after the last.
+    let from: Vec<u16> = files.iter().flat_map(|f| f.encode_utf16().chain([0])).chain([0]).collect();
+    let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_WANTNUKEWARNING).0 as u16, ..Default::default() };
+    unsafe { SHFileOperationW(&mut op) == 0 && !op.fAnyOperationsAborted.as_bool() }
+}
+/// Where the browser puts things.
+pub fn downloads() -> Option<String> {
+    crate::apps::known_dir(&windows::Win32::UI::Shell::FOLDERID_Downloads).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// What programs keep for themselves, and shortcuts to apps, which are found as apps.
@@ -55,4 +108,20 @@ fn find(dir: &str, filter: &str, max: usize) -> Result<Vec<Hit>> {
         .filter_map(|i| Some(Hit { name: i.Name().ok()?.to_string(), path: i.Path().ok()?.to_string(), folder: i.IsOfType(StorageItemTypes::Folder).unwrap_or(false) }))
         .filter(|h| !h.path.is_empty() && !OF_NO_USE.iter().any(|p| h.path.contains(p)))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "leaves a small file in the Recycle Bin of whoever runs it"]
+    fn what_is_thrown_away_is_in_the_bin_and_not_gone_for_good() {
+        let file = std::env::temp_dir().join(format!("smooth-recycle-test-{}.txt", std::process::id()));
+        std::fs::write(&file, "thrown away by a test of Smooth").unwrap();
+        let before = bin_count().unwrap();
+        assert!(recycle(&[file.to_string_lossy().into_owned()]));
+        assert!(!file.exists());
+        assert_eq!(bin_count().unwrap(), before + 1);
+    }
 }

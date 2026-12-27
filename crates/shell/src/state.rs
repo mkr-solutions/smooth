@@ -6,6 +6,7 @@ use smooth_core::config::{Agents, AppsOn, Config, Edge, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
+use smooth_core::folder::Listing;
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
@@ -41,6 +42,8 @@ pub enum What {
     Windows(String),
     /// The apps in a folder.
     Folder(u32),
+    /// The files in a folder that is on the bar.
+    Stack(String),
     /// One of them, taken from there by the pointer.
     Carried(isize),
     Menu(Menu),
@@ -69,6 +72,10 @@ pub enum Menu {
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
+    /// A folder of files that is on the bar.
+    Stack(String),
+    /// The Recycle Bin on the bar.
+    Bin,
     Bar,
     /// The same, with a way to hide the island that was clicked.
     Island(Island),
@@ -193,6 +200,10 @@ pub enum Act {
     RenameFolder(u32),
     Ungroup(u32),
     ChooseIcon(String),
+    /// Choose one for the bar.
+    AddFolder,
+    AddDownloads,
+    EmptyBin,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -266,6 +277,14 @@ pub enum Act {
 pub enum IconRef {
     Glyph(char),
     App(String),
+    File(String),
+}
+
+/// Something that can be dragged into other programs.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Take {
+    /// From the list of copied things.
+    Stash(u64),
     File(String),
 }
 
@@ -417,6 +436,8 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// How many things are in the Recycle Bin, once that is known.
+    pub bin: Option<u64>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -452,6 +473,8 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    /// The folder that was looked into last.
+    pub folder: Listing,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -514,6 +537,7 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            bin: None,
             screens: vec![],
             mode: None,
             plans: vec![],
@@ -544,6 +568,7 @@ impl State {
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
+            folder: Default::default(),
             timer: None,
             tab: Tab::Stash,
             leaf: Leaf::Now,

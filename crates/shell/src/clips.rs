@@ -15,7 +15,7 @@ use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
-use smooth_core::stash::{is_shot, Picture, Sort, StashKind};
+use smooth_core::stash::{is_shot, Picture, Sort, StashItem, StashKind};
 use smooth_platform::image::Pixels;
 use smooth_platform::{apps, clipboard, keys, util, wins};
 use std::rc::Rc;
@@ -388,15 +388,21 @@ impl App {
 
     // Dragging it into another program.
 
-    pub fn take_out(&mut self, id: u64, scale: f32) {
-        let Some(item) = self.st.stash.get(id).cloned() else { return };
+    pub fn take_out(&mut self, what: Take, scale: f32) {
+        let item = match what {
+            Take::Stash(id) => self.st.stash.get(id).cloned(),
+            // Nothing in the stash has this number.
+            Take::File(p) => Some(StashItem { id: 0, at: 0, pinned: false, kind: StashKind::Files(vec![p]), picture: None, dropped: false }),
+        };
+        let Some(item) = item else { return };
+        let id = item.id;
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
             StashKind::Files(f) => Load::Files(f.clone()),
             StashKind::Image(p) => Load::Files(vec![p.clone()]),
         };
         // What hangs on the pointer: the picture, or a scrap with the text or the name on it.
-        let face = item.face().and_then(|p| [BIG, "preview:"].iter().find_map(|k| self.st.icons.borrow().get(&format!("{k}{p}")).cloned().flatten()));
+        let face = item.face().and_then(|p| [BIG, "preview:", ""].iter().find_map(|k| self.st.icons.borrow().get(&format!("{k}{p}")).cloned().flatten()));
         let (w, h) = match &face {
             Some(b) => {
                 let k = (200.0 / b.w as f32).min(150.0 / b.h as f32).min(1.0);

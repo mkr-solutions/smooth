@@ -203,6 +203,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Folders => tr("Folders"),
     }
 }
 
@@ -295,6 +296,16 @@ fn rows(l: &mut List, p: Page) {
             }
             if cfg.bar.shows(Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
+            }
+            l.section(tr("Folders"));
+            l.button(tr("Folder on the bar"), tr("Or drop one on the apps"), tr("Choose"), Act::AddFolder);
+            if !cfg.bar.folders.iter().any(|f| smooth_core::folder::name(&f.path).eq_ignore_ascii_case("Downloads")) {
+                l.button(tr("Downloads"), tr("Newest first"), tr("Add"), Act::AddDownloads);
+            }
+            l.toggle(tr("Recycle Bin"), tr("Drop files on it to throw them away"), cfg.bar.bin, |c| c.bar.set_bin(!c.bar.bin));
+            for f in &cfg.bar.folders {
+                let k = f.path.clone();
+                l.button(smooth_core::folder::name(&f.path), &f.path, tr("Remove"), Act::Set(Rc::new(move |c| c.bar.remove_folder(&k))));
             }
             l.section(tr("Apps"));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);

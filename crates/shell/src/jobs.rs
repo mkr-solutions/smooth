@@ -1,8 +1,10 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
 use smooth_core::agents::Agent;
 use smooth_core::color::Color;
+use smooth_core::config::Folder;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::folder::{self, Listing};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
@@ -67,6 +69,13 @@ pub enum Msg {
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
+    /// To be put on the bar.
+    Folders(Vec<Folder>),
+    /// Files dropped where folders can be, which are something else.
+    Dropped(Vec<String>),
+    Listed(Listing),
+    /// How many things are in the Recycle Bin.
+    Bin(Option<u64>),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -536,4 +545,83 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+/// What is in a folder. Its disk may be asleep, or at the other end of a network.
+pub fn list(link: &Link, path: String, newest: bool) {
+    let link = link.clone();
+    thread("folder", move || link.send(Msg::Listed(Listing::new(&path, os::files::list(&path), newest))));
+}
+/// What was downloaded last is what one is looking for there.
+fn for_the_bar(path: String) -> Folder {
+    let newest = os::files::downloads().is_some_and(|d| folder::same(&d, &path));
+    Folder { path, newest }
+}
+/// What is asked of the Recycle Bin.
+pub enum Bin {
+    Count,
+    /// Windows asks before anything is gone.
+    Empty,
+    Take(Vec<String>),
+    /// The folder of downloads goes on the bar.
+    Downloads,
+}
+pub fn bin(link: &Link, what: Bin) {
+    let link = link.clone();
+    // On its own, and not in a hurry: Windows may have a question, and waits for the answer.
+    let run = move || unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+        match what {
+            Bin::Count => {}
+            Bin::Empty => os::files::empty_bin(),
+            Bin::Take(files) => {
+                os::files::recycle(&files);
+            }
+            Bin::Downloads => {
+                if let Some(path) = os::files::downloads() {
+                    link.send(Msg::Folders(vec![Folder { path, newest: true }]));
+                }
+                return;
+            }
+        }
+        link.send(Msg::Bin(os::files::bin_count()));
+    };
+    let _ = std::thread::Builder::new().name("bin".into()).spawn(run);
+}
+/// Let the user choose a folder for the bar.
+pub fn choose_folder(link: &Link) {
+    let link = link.clone();
+    thread("folder", move || {
+        if let Some(p) = crate::pick::folder() {
+            link.send(Msg::Folders(vec![for_the_bar(p)]));
+        }
+    });
+}
+/// Something was dropped on the apps: nothing but folders goes on the bar, anything else is kept as usual.
+pub fn dropped(link: &Link, files: Vec<String>) {
+    let link = link.clone();
+    thread("folder", move || {
+        let folders = files.iter().all(|f| std::path::Path::new(f).is_dir());
+        link.send(if folders { Msg::Folders(files.into_iter().map(for_the_bar).collect()) } else { Msg::Dropped(files) });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_folders_go_on_the_bar() {
+        let (link, rx) = Link::new(0);
+        let dir = std::env::temp_dir().to_string_lossy().trim_end_matches('\\').to_string();
+        let file = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let drop = |files: Vec<String>| {
+            dropped(&link, files);
+            rx.recv_timeout(Duration::from_secs(10)).unwrap()
+        };
+        assert!(matches!(drop(vec![dir.clone()]), Msg::Folders(v) if v == [Folder { path: dir.clone(), newest: false }]));
+        for files in [vec![file.clone()], vec![dir, file]] {
+            assert!(matches!(drop(files.clone()), Msg::Dropped(v) if v == files));
+        }
+    }
 }

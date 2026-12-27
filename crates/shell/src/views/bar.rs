@@ -81,7 +81,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Island(i)));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = st.shot.map(|s| Take::Stash(s.id)).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
@@ -147,7 +147,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Folders => None,
     }
 }
 
@@ -274,6 +274,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
+        Island::Folders => return folders(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -538,6 +539,48 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+        });
+    }
+    f.gap(5.0);
+}
+
+fn folders(f: &mut Flow, st: &State) {
+    let all = &st.cfg.bar.folders;
+    if all.is_empty() && !st.cfg.bar.bin {
+        return;
+    }
+    let icon = st.cfg.bar.icon_size;
+    f.gap(5.0);
+    for x in all {
+        f.add(SLOT, |ui, r| {
+            let name = smooth_core::folder::name(&x.path);
+            let s = ui.spot(r.center(38.0, 34.0), name, 11.0, Act::Toggle(What::Stack(x.path.clone())));
+            s.alt = Act::Open(What::Menu(Menu::Stack(x.path.clone())));
+            s.tip = Some(name.into());
+            s.pic = Some(x.path.clone());
+            // A single one has nowhere to go within its island, so it takes the island along.
+            s.drag = s.pic.clone().filter(|_| all.len() > 1);
+            let draw = match ui.st.icon(st.cfg.bar.icons.get(&x.path).unwrap_or(&x.path)) {
+                Some(b) => Drawn::Icon(b, 1.0),
+                None => Drawn::Letter(name.into()),
+            };
+            ui.out.sprites.push(Sprite { key: x.path.clone(), r: r.center(icon, icon), draw, magnify: false });
+        });
+    }
+    if st.cfg.bar.bin {
+        f.add(SLOT, |ui, r| {
+            let name = tr("Recycle Bin");
+            // Another picture once there is something in it.
+            let key = format!("{}{}", crate::icons::BIN, if st.bin.is_some_and(|n| n > 0) { "full" } else { "empty" });
+            let s = ui.spot(r.center(38.0, 34.0), name, 11.0, Act::Url(format!("shell:{}", smooth_platform::files::BIN)));
+            s.alt = Act::Open(What::Menu(Menu::Bin));
+            s.tip = Some(name.into());
+            s.pic = Some(key.clone());
+            let draw = match ui.st.icon(&key) {
+                Some(b) => Drawn::Icon(b, 1.0),
+                None => Drawn::Letter(name.into()),
+            };
+            ui.out.sprites.push(Sprite { key, r: r.center(icon, icon), draw, magnify: false });
         });
     }
     f.gap(5.0);

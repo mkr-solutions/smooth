@@ -99,6 +99,27 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
+        Menu::Bin => vec![
+            i(g::FOLDER, tr("Open"), Act::Url(format!("shell:{}", smooth_platform::files::BIN))),
+            st.bin.filter(|n| *n > 0).and_then(|_| bad(g::DELETE, tr("Empty Recycle Bin…"), Act::EmptyBin)),
+            None,
+            i(g::UNPIN, tr("Unpin from the bar"), Act::Set(std::rc::Rc::new(|c: &mut smooth_core::config::Config| c.bar.set_bin(false)))),
+        ],
+        Menu::Stack(path) => {
+            let set = |f: fn(&mut smooth_core::config::Bar, &str)| {
+                let p = path.clone();
+                Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| f(&mut c.bar, &p)))
+            };
+            let newest = st.cfg.bar.folders.iter().any(|f| f.path == *path && f.newest);
+            let turn = set(|b, p| b.folders.iter_mut().filter(|f| f.path == p).for_each(|f| f.newest ^= true));
+            vec![
+                i(g::FOLDER, tr("Open in Explorer"), Act::Url(path.clone())),
+                i(if newest { g::CHECK } else { NONE }, tr("Newest first"), turn),
+                None,
+                if st.cfg.bar.icons.contains_key(path) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(path.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(path.clone())) },
+                i(g::UNPIN, tr("Unpin from the bar"), set(|b, p| b.remove_folder(p))),
+            ]
+        }
         Menu::Island(who) => {
             let mut v = items(st, monitor, &Menu::Bar);
             if who.can_hide() {

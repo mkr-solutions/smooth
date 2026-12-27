@@ -398,6 +398,7 @@ impl App {
         a.refresh_apps();
         a.wallpaper();
         a.power();
+        a.look_in_bin();
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
@@ -598,6 +599,7 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.look_in_bin();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -1225,6 +1227,21 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::Folders(v) => self.set(move |c| v.into_iter().for_each(|f| c.bar.add_folder(f))),
+            Msg::Dropped(files) => self.keep(smooth_core::stash::StashKind::Files(files)),
+            Msg::Bin(n) => {
+                if st.bin != n {
+                    st.bin = n;
+                    self.dirty |= topic::APPS;
+                }
+            }
+            Msg::Listed(l) => {
+                // The one asked for before may take longer.
+                if matches!(self.panel(), Some(What::Stack(p)) if *p == l.path) {
+                    self.st.folder = l;
+                    self.dirty |= topic::FOLDER;
+                }
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }
@@ -1745,6 +1762,7 @@ impl App {
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if floats => Island::Apps,
             What::Windows(_) | What::Folder(_) => Island::Apps,
+            What::Stack(_) => Island::Folders,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
@@ -1824,6 +1842,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Stack(p) => self.look_into(p),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1867,6 +1886,10 @@ impl App {
             }
             _ => {}
         }
+    }
+    fn look_into(&mut self, path: &str) {
+        let newest = smooth_core::folder::root(path, &self.st.cfg.bar.folders).is_some_and(|f| f.newest);
+        jobs::list(&self.link, path.into(), newest);
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     /// Something else is wanted now. What is open closes, except for the settings.
@@ -2000,6 +2023,12 @@ impl App {
         }
     }
     /// A message of our own.
+    /// Only while it is on the bar: nobody else wants to know.
+    pub fn look_in_bin(&mut self) {
+        if self.st.cfg.bar.bin && self.st.cfg.bar.shows(Island::Folders) {
+            crate::jobs::bin(&self.link, crate::jobs::Bin::Count);
+        }
+    }
     /// Tell something small on the pill, for a moment.
     pub fn hint(&mut self, glyph: char, text: &str, more: &str, warn: bool) {
         if !self.st.cfg.alerts.hints || self.game {
@@ -2255,6 +2284,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if now.bar.bin && !was.bar.bin {
+            self.look_in_bin();
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -2285,6 +2317,11 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.bar.folders != now.bar.folders {
+            if let Some(What::Stack(p)) = self.panel().cloned() {
+                self.look_into(&p);
+            }
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();

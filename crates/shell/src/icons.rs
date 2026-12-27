@@ -12,6 +12,11 @@ pub const FACE: &str = "face:";
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
+/// The usual icon for that kind of file, without looking into it.
+pub const KIND: &str = "kind:";
+/// The Recycle Bin; what follows says whether there is something in it, so the picture is drawn anew when that changes.
+pub const BIN: &str = "bin:";
+
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
@@ -25,6 +30,13 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
+    }
+    if key.starts_with(BIN) {
+        // The shell draws it full or empty, as it is right now.
+        return apps::icon(smooth_platform::files::BIN, SIZE.load(Relaxed));
+    }
+    if let Some(p) = key.strip_prefix(KIND) {
+        return apps::icon(p, SIZE.load(Relaxed));
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

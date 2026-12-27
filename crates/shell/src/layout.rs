@@ -38,7 +38,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mut items: Vec<_> =
         order.iter().filter(|i| st.on_bar(**i) && !(docked && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    items.retain(|i| !i.kind.collects() || i.w > 0.0);
     // The apps take what the others leave.
     let n = st.buttons_on(ctx.monitor).len();
     loop {
@@ -214,6 +214,20 @@ mod tests {
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
         assert!(width > 42.0 && width <= ctx.w * 0.2);
+    }
+
+    #[test]
+    fn folders_take_space_once_there_are_some() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let original = islands(&st, &sh, &mut ctx, None);
+        st.cfg.bar.order.push(Island::Folders);
+        assert_eq!(islands(&st, &sh, &mut ctx, None), original);
+        for (n, p) in ["C:\\a", "C:\\b"].into_iter().enumerate() {
+            st.cfg.bar.add_folder(smooth_core::config::Folder { path: p.into(), newest: false });
+            let v = islands(&st, &sh, &mut ctx, None);
+            assert_eq!(v.last().map(|(i, r)| (*i, r.w)), Some((Island::Folders, 10.0 + (n + 1) as f32 * bar::SLOT)));
+        }
     }
 
     #[test]
