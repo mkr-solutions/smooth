@@ -69,7 +69,8 @@ impl Time {
         }
         t.sure = true;
         if let Some(m) = rest.strip_prefix([':', '.']) {
-            t.m = Some(m.parse().ok().filter(|_| m.len() == 2)?);
+            // Two digits and nothing else: `00:-5` is not five minutes before midnight.
+            t.m = Some(m.parse().ok().filter(|_| m.len() == 2 && m.bytes().all(|b| b.is_ascii_digit()))?);
             t.dotted = rest.starts_with('.') && pm.is_none();
             return Some(t);
         }
@@ -195,8 +196,20 @@ fn read(say: Say, text: &str, today: Date, page: Date) -> Option<Entry> {
     if let Some(w) = say.iter().find(|w| w.no_spaces) {
         text = narrow(&text).split_whitespace().map(|p| apart(w, p) + " ").collect();
     }
+    // "@3pm" is "@ 3pm". Only at the beginning of a word, or addresses would come apart.
+    let mut spaced = String::with_capacity(text.len() + 2);
+    let (mut after, mut before) = (text.chars().peekable(), ' ');
+    while let Some(c) = after.next() {
+        spaced.push(c);
+        if c == '@' && before.is_whitespace() && after.peek().is_some_and(char::is_ascii_digit) {
+            spaced.push(' ');
+        }
+        before = c;
+    }
+    let text = spaced;
     let toks: Vec<&str> = text.split_whitespace().collect();
-    let low: Vec<String> = toks.iter().map(|t| t.trim_matches([',', ';']).to_lowercase()).collect();
+    // A full stop at the end of a word belongs to the sentence, not to the word: "tomorrow.", "3 p.m.".
+    let low: Vec<String> = toks.iter().map(|t| t.trim_matches([',', ';']).trim_end_matches('.').to_lowercase()).collect();
     let mut day = None;
     let mut minutes = None;
     // The places of the words that make the title.
@@ -275,7 +288,8 @@ fn length(say: Say, text: &str) -> Option<i64> {
         return (1..=1440).contains(&m).then(|| m * 60);
     }
     if let Some((m, s)) = t.split_once(':') {
-        let v = m.trim().parse::<i64>().ok()?.checked_mul(60)?.checked_add(s.trim().parse().ok()?)?;
+        let digits = |p: &str| p.trim().parse::<i64>().ok().filter(|_| p.trim().bytes().all(|b| b.is_ascii_digit()));
+        let v = digits(m)?.checked_mul(60)?.checked_add(digits(s)?)?;
         return (v > 0 && v <= DAY_MAX).then_some(v);
     }
     let (mut total, mut num) = (0i64, String::new());
@@ -300,9 +314,16 @@ fn length(say: Say, text: &str) -> Option<i64> {
         Some(())
     };
     let mut last = ' ';
-    for c in t.chars() {
+    let mut rest = t.chars().peekable();
+    while let Some(c) = rest.next() {
         let before = std::mem::replace(&mut last, c);
-        if c.is_ascii_digit() {
+        if matches!(c, '.' | ',') && before.is_whitespace() && (num.is_empty() || !unit.is_empty()) && rest.peek().is_some_and(char::is_ascii_digit) {
+            // ".5h" is half an hour, not five. Only at the beginning of a number: in "1h,30m" the comma parts two.
+            if !unit.is_empty() {
+                flush(&mut num, &mut unit)?;
+            }
+            num.push_str("0.");
+        } else if c.is_ascii_digit() {
             if !unit.is_empty() {
                 flush(&mut num, &mut unit)?;
             } else if !num.is_empty() && before.is_whitespace() {
@@ -351,6 +372,17 @@ mod tests {
             assert_eq!(p(&format!("Звонок в {name}")), Some(("Звонок".into(), t.add(ahead), None)));
         }
         assert_eq!(p("Buy 2 tickets"), Some(("Buy 2 tickets".into(), t, None)));
+        assert_eq!(p("Exam this Friday"), Some(("Exam".into(), t.add(1), None)));
+        assert_eq!(p("Exam on this Friday"), Some(("Exam".into(), t.add(1), None)));
+        assert_eq!(p("Egzamin w ten piątek"), Some(("Egzamin".into(), t.add(1), None)));
+        assert_eq!(p("Dentist 3 p.m."), Some(("Dentist".into(), t, Some(900))));
+        assert_eq!(p("Dentist 9 a.m. tomorrow"), Some(("Dentist".into(), t.add(1), Some(540))));
+        assert_eq!(p("Dentist @3pm"), Some(("Dentist".into(), t, Some(900))));
+        assert_eq!(p("Dentist tomorrow."), Some(("Dentist".into(), t.add(1), None)));
+        assert_eq!(p("Mail ada@3d.example"), Some(("Mail ada@3d.example".into(), t, None)), "an address stays a word");
+        // Minutes are two digits: this is no time, as "00:65" is none.
+        assert_eq!(p("call tomorrow 00:-5"), Some(("call 00:-5".into(), t.add(1), None)));
+        assert_eq!(p("call tomorrow 00:65"), Some(("call 00:65".into(), t.add(1), None)));
         assert_eq!(p("15:00"), None);
         assert_eq!(p("  "), None);
     }
@@ -482,6 +514,11 @@ mod tests {
             ("abc", 0),
             ("99999999999999999999h", 0),
             ("1.5h", 5400),
+            (".5h", 1800),
+            (",5 min", 30),
+            ("1h .5m", 3630),
+            ("1h,30m", 5400),
+            ("1:-5", 0),
             ("2,5 min", 150),
             ("0.5 h 10m", 2400),
             ("1..5h", 0),
