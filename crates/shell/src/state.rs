@@ -35,6 +35,8 @@ pub enum What {
     /// A new version, and what is new in it.
     Update,
     Switcher,
+    /// The command palette: a search in the middle of the screen.
+    Palette,
     Quick(Quick),
     Widget(Island),
     Weather,
@@ -283,6 +285,13 @@ pub enum Act {
     Script(usize),
     /// Open a program, a file or an address of the user's own choosing.
     Run(String),
+    /// Go into a page of the command palette, or back out of it.
+    Sub(Sub),
+    Back,
+    /// The page of everything that can be done with a result.
+    More(usize),
+    /// Open a profile of Windows Terminal: what to start it with, and whether as administrator.
+    Profile(String, bool),
     /// Make a quick button, or a script, of what is written in the fields for it.
     AddTile,
     AddScript,
@@ -349,6 +358,18 @@ pub struct Hit {
     /// Further things to do: glyph, name, action.
     pub more: Vec<(char, &'static str, Act)>,
     pub score: i32,
+}
+
+/// A page of the command palette, below the one that finds everything.
+#[derive(Clone)]
+pub enum Sub {
+    Terminal,
+    Windows,
+    Clips,
+    Settings,
+    Power,
+    /// What else can be done with a result.
+    More(Box<Hit>),
 }
 
 #[derive(Clone, Debug)]
@@ -551,6 +572,11 @@ pub struct State {
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    /// The pages of the command palette that were gone into; the last one is shown.
+    pub pages: Vec<Sub>,
+    /// The first row of its list that is in view.
+    pub first: usize,
+    pub profiles: Vec<smooth_core::palette::Profile>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
@@ -644,6 +670,9 @@ impl State {
             drafts: Default::default(),
             field: None,
             results: vec![],
+            pages: vec![],
+            first: 0,
+            profiles: vec![],
             clips: vec![],
             sort: Sort::All,
             selected: 0,

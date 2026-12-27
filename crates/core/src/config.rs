@@ -821,6 +821,18 @@ pub struct SearchCfg {
     pub all_apps: bool,
     /// Start takes the screen and shows every app as a large icon.
     pub launchpad: bool,
+    /// The keys that bring up the command palette, if any.
+    pub palette: PaletteKey,
+}
+/// Alt+Space is the menu of a window in Windows, and the other one belongs to PowerToys where that is installed: the
+/// user says which of them to take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PaletteKey {
+    #[default]
+    Off,
+    AltSpace,
+    WinAltSpace,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -965,7 +977,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false, palette: PaletteKey::Off }
     }
 }
 impl Default for Alerts {

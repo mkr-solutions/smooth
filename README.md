@@ -52,6 +52,13 @@ of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on 
 its file is, or uninstalls it. *Settings → Search → Start fills the screen* makes Start a grid of every app in large icons, like
 Launchpad on a Mac; typing still searches.
 
+**The command palette** is the same search in the middle of the screen, on Alt+Space or Win+Alt+Space (*Settings → Search → Command
+palette*; off until you choose one, and typing `command palette` into Start opens it too). A result can open a page of its own:
+Terminal asks which of its profiles to open, and there are pages for the open windows, what was copied, the settings of Windows and
+turning the computer off. Backspace in an empty field or Escape goes back a page, Ctrl+K or a right click lists everything else that
+can be done with a result, and Ctrl+Enter opens an app or a profile as administrator. Alt+Space is otherwise the menu of a window, and
+Win+Alt+Space belongs to the Command Palette of PowerToys where that runs, so the key is yours to choose.
+
 *Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac, and come back out of it.
 
 **Alt+Tab** shows live windows, the one used last first. A quick press only switches and shows nothing. Type to filter, press a number to

@@ -52,6 +52,7 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
+    Profiles(Vec<smooth_core::palette::Profile>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
@@ -378,6 +379,10 @@ pub fn describe(link: &Link, exe: String) {
 pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+}
+pub fn profiles(link: &Link) {
+    let link = link.clone();
+    thread("profiles", move || link.send(Msg::Profiles(os::apps::terminal_profiles())));
 }
 pub fn wallpapers(link: &Link) {
     let link = link.clone();

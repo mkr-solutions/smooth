@@ -740,7 +740,8 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
+                // Files are found on the page of everything, not on those of one kind of thing.
+                if self.st.cfg.search.files && q.chars().count() >= 2 && self.st.pages.is_empty() {
                     jobs::files(&self.link, q);
                 }
             }
@@ -843,7 +844,8 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                // The command palette is in the middle too, but it is asked something and then it goes.
+                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(|w| in_the_middle(w) && *w != What::Palette) {
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
@@ -1217,8 +1219,12 @@ impl App {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
             }
+            Msg::Profiles(v) => {
+                st.profiles = v;
+                self.refresh_search();
+            }
             Msg::Files(q, v) => {
-                if st.draft(Field::Search).trim() == q {
+                if st.draft(Field::Search).trim() == q && st.pages.is_empty() {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().map(crate::search::file_hit));
                     crate::search::sort(&mut st.results);
@@ -1542,7 +1548,14 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
+        let palette = match self.st.cfg.search.palette {
+            _ if !on => 0,
+            smooth_core::config::PaletteKey::Off => 0,
+            smooth_core::config::PaletteKey::AltSpace => 1,
+            smooth_core::config::PaletteKey::WinAltSpace => 2,
+        };
+        keys::PALETTE.store(palette, Relaxed);
+        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips || palette != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1594,10 +1607,18 @@ impl App {
         self.later(Tick::Apps, ms);
     }
     fn refresh_search(&mut self) {
+        let q = self.st.draft(Field::Search).to_string();
+        if self.panel() == Some(&What::Palette) {
+            // The same rows as far as they are still there, and the same one chosen.
+            self.st.results = crate::search::relisted(&self.st, &q, &self.st.results);
+            self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
+            self.st.first = smooth_core::palette::top(self.st.first, self.st.selected, crate::views::palette::ROWS, self.st.results.len());
+            self.dirty |= topic::SEARCH;
+            return;
+        }
         if self.panel() != Some(&What::Start) {
             return;
         }
-        let q = self.st.draft(Field::Search).to_string();
         if q.trim().is_empty() {
             return;
         }
@@ -1982,7 +2003,16 @@ impl App {
         let watch = matches!(w, What::Quick(Quick::Sound));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
+            What::Palette => {
+                self.st.pages.clear();
+                self.st.drafts.insert(Field::Search, TextBox::default());
+                self.set_field(Some(Field::Search));
+                self.refresh_apps();
+                jobs::profiles(&self.link);
+                self.relist();
+            }
             What::Start => {
+                self.st.pages.clear();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));

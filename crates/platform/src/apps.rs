@@ -188,6 +188,15 @@ fn steam_libs() -> Vec<PathBuf> {
     libs.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
     libs
 }
+/// The profiles of Windows Terminal, from the settings of whichever of its editions is here.
+pub fn terminal_profiles() -> Vec<smooth_core::palette::Profile> {
+    let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return vec![] };
+    ["Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState", "Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState", "Microsoft/Windows Terminal"]
+        .iter()
+        .find_map(|d| std::fs::read_to_string(local.join(d).join("settings.json")).ok())
+        .map(|t| smooth_core::palette::profiles(&t))
+        .unwrap_or_default()
+}
 /// Installed Steam games.
 pub fn steam() -> Vec<App> {
     use smooth_core::feeds::vdf;

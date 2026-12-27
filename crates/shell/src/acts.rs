@@ -293,8 +293,27 @@ impl App {
             Act::Submit(f) => self.submit(f),
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
+                    let more = matches!(self.st.pages.last(), Some(Sub::More(_))) && !matches!(h.act, Act::Sub(_));
                     self.act(h.act, at);
+                    // What else could be done with it is done: back to the list it was chosen from.
+                    if more && self.panel() == Some(&What::Palette) {
+                        self.back();
+                    }
                 }
+            }
+            Act::Sub(s) => self.enter(s),
+            Act::Back => self.back(),
+            Act::More(i) => {
+                if let Some(h) = self.st.results.get(i).filter(|h| !h.more.is_empty()).cloned() {
+                    self.enter(Sub::More(Box::new(h)));
+                }
+            }
+            Act::Profile(args, admin) => {
+                self.expect();
+                self.close(false);
+                util::thread("open", move || {
+                    util::run("wt.exe", &args, admin);
+                });
             }
 
             Act::Session(s) => {
@@ -572,6 +591,24 @@ impl App {
         self.make_way();
         self.poke(id, Poke::Hop(STEP));
         self.bring(w);
+    }
+    /// The list of the command palette for what is typed now, from its top.
+    pub fn relist(&mut self) {
+        let q = self.st.draft(Field::Search).to_string();
+        (self.st.results, self.st.selected, self.st.first) = (crate::search::listed(&self.st, &q), 0, 0);
+        self.dirty |= topic::SEARCH | topic::EDIT | topic::VIEW;
+    }
+    /// Go into one of its pages. What was typed was for the page before.
+    fn enter(&mut self, s: Sub) {
+        self.st.pages.push(s);
+        self.st.drafts.insert(Field::Search, TextBox::default());
+        self.relist();
+    }
+    pub fn back(&mut self) {
+        if self.st.pages.pop().is_some() {
+            self.st.drafts.insert(Field::Search, TextBox::default());
+            self.relist();
+        }
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();

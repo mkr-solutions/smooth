@@ -142,6 +142,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, "no");
             What::Start
         }
+        "palette" | "palette-typed" | "palette-terminal" | "palette-more" => {
+            let profiles = [("PowerShell", "Windows.Terminal.PowershellCore"), ("Windows PowerShell", "powershell.exe"), ("Command Prompt", "cmd.exe"), ("Ubuntu", "Windows.Terminal.Wsl")];
+            st.profiles = profiles.iter().map(|(n, a)| smooth_core::palette::Profile { name: n.to_string(), guid: String::new(), about: a.to_string() }).collect();
+            let typed = if name == "palette" { "" } else { "no" };
+            st.results = crate::search::listed(st, typed);
+            match name {
+                "palette-terminal" => st.pages = vec![Sub::Terminal],
+                "palette-more" => st.pages = vec![Sub::More(Box::new(st.results[0].clone()))],
+                _ => {}
+            }
+            let typed = if st.pages.is_empty() { typed } else { "" };
+            st.drafts.insert(Field::Search, TextBox::new(typed));
+            st.field = Some(Field::Search);
+            st.results = crate::search::listed(st, typed);
+            What::Palette
+        }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");

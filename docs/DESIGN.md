@@ -493,6 +493,24 @@ A script is a thread that runs its command, hidden, reads what it writes while i
 by watching the folder for names and sizes (`files::watch_folder`, once a second at most, only while switched on), and the calendar gives
 the link of a meeting (`ics::meeting_link`: `https` and a known host, nothing else is ever opened by a click on the pill).
 
+## The command palette
+
+`What::Palette` is the search of Start in the middle of the screen, with one difference: a result may be a page (`Sub`) and not an
+action. The pages that were gone into are a stack in `State::pages`, and `search::listed` says what the page on top shows: `results`
+with a few things exchanged on the first one, and one kind of thing on each of the others, narrowed down by what is typed. The field,
+the results and the chosen row are those of Start, so everything that works there works here. It has one size, or it would jump with
+every letter, and `core::palette::top` moves the list no further than the chosen row needs.
+
+A terminal with more than one profile becomes a page instead of an app. The profiles come from the settings of Windows Terminal
+(`core::palette::profiles`: JSON with comments and trailing commas, hidden ones left out, the default one first), read anew each time
+the palette opens, and one is opened with `wt.exe -p`. Everything else that can be done with a result (`Hit::more`, which Start shows on
+a card) is a page too, `Sub::More`, with the result itself as its first row; when one of them is done and the palette is still there, it
+goes back to the list it came from. Escape takes one step at a time (`core::palette::escape`): what was typed, the page, the palette.
+
+Unlike the settings it is asked something and then it goes, so it closes when another window is used although it is in the middle. Its
+keys are off by default: Alt+Space belongs to every window and Win+Alt+Space to PowerToys. Both are held back from Windows the way
+Alt+Tab is, with a key without a meaning slipped in so that letting go of Alt does not open a menu.
+
 ## Sets of icons
 
 The sets are GPL, large, and not ours, so none of them is in the program or in the repository. `core::iconpack` knows where each keeps
@@ -507,7 +525,7 @@ made of. `State::icon` then gives the drawing where it would give the icon of th
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`, `topbar-scripts`, `docked-activity`,
-  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`, `docked-seconds`, `docked-no-music`…
+  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`, `docked-seconds`, `docked-no-music`, `palette`, `palette-typed`, `palette-terminal`, `palette-more`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

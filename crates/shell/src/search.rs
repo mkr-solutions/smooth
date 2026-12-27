@@ -119,7 +119,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -133,6 +133,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Command palette", g::SEARCH, Act::Open(What::Palette)),
     ];
     for (name, glyph, act) in commands {
         if name == "Weather" && st.weather.is_none() {
@@ -165,6 +166,133 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
 }
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
+}
+/// A terminal, which has profiles to choose from before it opens.
+fn is_terminal(id: &str) -> bool {
+    id.starts_with("Microsoft.WindowsTerminal")
+}
+/// What a page of the command palette is called, and its sign.
+pub fn sub_face(s: &Sub) -> (char, &'static str) {
+    match s {
+        Sub::Terminal => (g::TERMINAL, tr("Terminal profiles")),
+        Sub::Windows => (g::WINDOW, tr("Open windows")),
+        Sub::Clips => (g::STASH, tr("Clipboard")),
+        Sub::Settings => (g::SETTINGS, tr("Windows settings")),
+        Sub::Power => (g::POWER, tr("Power")),
+        Sub::More(_) => (g::MORE, tr("More")),
+    }
+}
+/// The pages there are to go into now.
+fn subs(st: &State) -> Vec<Sub> {
+    let mut v = vec![];
+    if !st.profiles.is_empty() {
+        v.push(Sub::Terminal);
+    }
+    if st.wins.iter().any(|w| !w.title.is_empty()) {
+        v.push(Sub::Windows);
+    }
+    if st.cfg.feeds.clipboard && st.stash.shown(true).next().is_some() {
+        v.push(Sub::Clips);
+    }
+    v.extend([Sub::Settings, Sub::Power]);
+    v
+}
+fn sub_hit(s: Sub, score: i32) -> Hit {
+    let (glyph, name) = sub_face(&s);
+    hit(name, "", IconRef::Glyph(glyph), "", Act::Sub(s), score)
+}
+/// Everything on a page, in the order it has there.
+fn page(st: &State, s: &Sub) -> Vec<Hit> {
+    let with = |mut h: Hit, more: (char, &'static str, Act)| {
+        h.more = vec![more];
+        h
+    };
+    match s {
+        Sub::Terminal => {
+            let icon = st.apps.iter().find(|a| is_terminal(&a.id)).map_or(IconRef::Glyph(g::TERMINAL), |a| IconRef::App(a.id.clone()));
+            let one = |p: &smooth_core::palette::Profile| {
+                with(hit(&p.name, &p.about, icon.clone(), tr("Profile"), Act::Profile(p.args(), false), 0), (g::SHIELD, tr("As administrator"), Act::Profile(p.args(), true)))
+            };
+            st.profiles.iter().map(one).collect()
+        }
+        Sub::Windows => {
+            let one = |w: &smooth_platform::wins::Win| {
+                let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
+                with(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), 0), (g::CLOSE, tr("Close"), Act::CloseWindow(w.hwnd)))
+            };
+            st.wins.iter().filter(|w| !w.title.is_empty()).map(one).collect()
+        }
+        Sub::Clips => {
+            use crate::views::clips::{about, title};
+            st.stash.shown(true).map(|i| with(hit(&title(i), &about(i), IconRef::Glyph(g::STASH), tr("Copy"), Act::StashCopy(i.id), 0), (g::DELETE, tr("Delete"), Act::StashDelete(i.id)))).collect()
+        }
+        Sub::Settings => PAGES.iter().map(|(name, url, glyph)| hit(tr(name), "", IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), 0)).collect(),
+        Sub::Power => {
+            let all = [
+                ("Lock", g::LOCK, Session::Lock),
+                ("Sleep", g::MOON, Session::Sleep),
+                ("Restart", g::RESTART, Session::Restart),
+                ("Shut down", g::POWER, Session::ShutDown),
+                ("Sign out", g::SIGN_OUT, Session::SignOut),
+            ];
+            all.into_iter().map(|(name, glyph, s)| hit(tr(name), "", IconRef::Glyph(glyph), tr("Command"), Act::Session(s), 0)).collect()
+        }
+        Sub::More(h) => {
+            let rest = h.more.iter().map(|(glyph, name, act)| hit(name, "", IconRef::Glyph(*glyph), "", act.clone(), 0));
+            std::iter::once(hit(tr("Open"), &h.title, h.icon.clone(), "", h.act.clone(), 0)).chain(rest).collect()
+        }
+    }
+}
+/// What the command palette lists: everything on its first page, and one kind of thing on each of the others.
+pub fn listed(st: &State, query: &str) -> Vec<Hit> {
+    let q = query.trim();
+    let Some(sub) = st.pages.last() else {
+        let pages = subs(st);
+        if q.is_empty() {
+            // Before anything is typed: where one can go, and what is pinned.
+            let pins = crate::views::start::pinned(st);
+            return pages.into_iter().map(|s| sub_hit(s, 0)).chain(pins.iter().map(|id| app_hit(st, id, 0))).collect();
+        }
+        let mut v = results(st, q);
+        // Not itself, and not the panel of copied things where they have a page here.
+        let clips = pages.iter().any(|s| matches!(s, Sub::Clips));
+        v.retain(|h| !matches!(&h.act, Act::Open(What::Palette)) && !(clips && matches!(&h.act, Act::Open(What::Clips))));
+        for h in &mut v {
+            // With more than one profile, a terminal asks which.
+            if st.profiles.len() > 1 && matches!(&h.act, Act::Launch(id) if is_terminal(id)) {
+                h.act = Act::Sub(Sub::Terminal);
+            }
+        }
+        v.extend(pages.into_iter().filter_map(|s| Some(search::score(q, sub_face(&s).1)? - 30).map(|score| sub_hit(s, score))));
+        v.extend(page(st, &Sub::Terminal).into_iter().filter_map(|mut h| {
+            h.score = search::score(q, &h.title)? - 60;
+            Some(h)
+        }));
+        sort(&mut v);
+        return v;
+    };
+    let all = page(st, sub);
+    if q.is_empty() {
+        return all;
+    }
+    let mut v: Vec<Hit> = all
+        .into_iter()
+        .filter_map(|mut h| {
+            h.score = search::score(q, &h.title).or_else(|| search::score(q, &h.sub))?;
+            Some(h)
+        })
+        .collect();
+    v.sort_by_key(|h| std::cmp::Reverse(h.score));
+    v
+}
+/// The same after something changed, keeping the files that were found in the meantime.
+pub fn relisted(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
+    let mut v = listed(st, query);
+    if st.pages.is_empty() && !query.trim().is_empty() {
+        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
+        sort(&mut v);
+    }
+    v
 }
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
@@ -244,6 +372,57 @@ mod tests {
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
+    }
+    #[test]
+    fn a_terminal_asks_which_profile() {
+        let mut st = state();
+        st.apps.push(smooth_platform::apps::App { id: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), name: "Terminal".into(), ..Default::default() });
+        let profile = |n: &str| smooth_core::palette::Profile { name: n.into(), ..Default::default() };
+        let first = |st: &State, q: &str| listed(st, q).into_iter().next().unwrap();
+        // Without profiles to choose from it is an app like any other.
+        assert!(matches!(first(&st, "termi").act, Act::Launch(_)));
+        st.profiles = vec![profile("PowerShell")];
+        assert!(matches!(first(&st, "termi").act, Act::Launch(_)));
+        st.profiles.push(profile("Ubuntu"));
+        assert!(matches!(first(&st, "termi").act, Act::Sub(Sub::Terminal)));
+        // Start goes on opening it at once.
+        assert!(matches!(results(&st, "termi")[0].act, Act::Launch(_)));
+        // A profile is found by its own name as well, and on its page all of them are there, as Terminal has them.
+        assert!(matches!(&first(&st, "ubun").act, Act::Profile(with, false) if with == "-p \"Ubuntu\""));
+        st.pages = vec![Sub::Terminal];
+        assert_eq!(listed(&st, "").iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["PowerShell", "Ubuntu"]);
+        assert_eq!(listed(&st, "ubu").iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["Ubuntu"]);
+        assert!(matches!(&listed(&st, "")[0].more[..], [(_, _, Act::Profile(_, true))]));
+    }
+    #[test]
+    fn the_palette_has_pages() {
+        let mut st = state();
+        let names = |st: &State, q: &str| listed(st, q).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        // Before anything is typed: where one can go. There is no terminal and no window here.
+        assert_eq!(names(&st, ""), ["Windows settings", "Power"]);
+        assert!(listed(&st, "").iter().all(|h| matches!(h.act, Act::Sub(_))));
+        // A page is found by its name, and the palette does not offer itself.
+        assert!(matches!(listed(&st, "power")[0].act, Act::Sub(Sub::Power)));
+        assert!(results(&st, "command pal").iter().any(|h| matches!(h.act, Act::Open(What::Palette))));
+        assert!(!listed(&st, "command pal").iter().any(|h| matches!(h.act, Act::Open(What::Palette))));
+        // On a page there is only what belongs there, and typing narrows it down.
+        st.pages = vec![Sub::Power];
+        assert_eq!(names(&st, ""), ["Lock", "Sleep", "Restart", "Shut down", "Sign out"]);
+        assert_eq!(names(&st, "sl"), ["Sleep"]);
+        assert!(names(&st, "notepad").is_empty());
+        // What else can be done with a result is a page too, with the result itself first.
+        st.pages.clear();
+        let notepad = listed(&st, "notep").remove(0);
+        st.pages = vec![Sub::More(Box::new(notepad.clone()))];
+        let more = listed(&st, "");
+        assert_eq!(more.len(), notepad.more.len() + 1);
+        assert!(matches!(&more[0].act, Act::Launch(id) if id == "notepad") && more[0].sub == "Notepad");
+        // Files that were found stay when the list is made again, but only where everything is searched.
+        st.pages.clear();
+        let file = file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false });
+        assert!(relisted(&st, "notes", std::slice::from_ref(&file)).iter().any(|h| matches!(h.icon, IconRef::File(_))));
+        st.pages = vec![Sub::Settings];
+        assert!(!relisted(&st, "notes", &[file]).iter().any(|h| matches!(h.icon, IconRef::File(_))));
     }
     #[test]
     fn the_web_is_always_an_option() {

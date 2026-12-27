@@ -876,6 +876,19 @@ impl App {
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
+        if self.screens[n].surface(slot).is_some_and(|s| s.what == What::Palette) {
+            // Three rows at a time, and the chosen one comes along when it would be left behind.
+            self.turned += delta;
+            let steps = self.turned / 120;
+            let (all, rows) = (self.st.results.len(), crate::views::palette::ROWS);
+            if steps != 0 && all > rows {
+                self.turned -= steps * 120;
+                self.st.first = (self.st.first as i32 - steps * 3).clamp(0, (all - rows) as i32) as usize;
+                self.st.selected = self.st.selected.clamp(self.st.first, self.st.first + rows - 1);
+                self.dirty |= topic::SEARCH;
+            }
+            return;
+        }
         // Home under a docked pill is pages, and the wheel turns them, except over a list that has more to show.
         let pages = self.st.docked()
             && self.screens[n].surface(slot).is_some_and(|s| {
@@ -928,7 +941,7 @@ impl App {
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
         match self.panel()? {
-            What::Start => Some(Field::Search),
+            What::Start | What::Palette => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             _ => None,
         }
@@ -1054,6 +1067,12 @@ impl App {
     /// The text of a field is different now.
     pub fn edited(&mut self, f: Field) {
         match f {
+            Field::Search if self.panel() == Some(&What::Palette) => {
+                self.relist();
+                if self.st.pages.is_empty() {
+                    self.later(Tick::Files, 120);
+                }
+            }
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
@@ -1080,8 +1099,28 @@ impl App {
         }
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let palette = self.panel() == Some(&What::Palette) && !menu;
+        let typed = !self.st.draft(Field::Search).is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            // One step back at a time, as Backspace is where there is nothing left to take away.
+            VK_ESCAPE if palette && smooth_core::palette::escape(typed, self.st.pages.len()) == smooth_core::palette::Leave::Back => return self.back(),
+            VK_BACK if palette && !typed && !self.st.pages.is_empty() => return self.back(),
+            VK_K if palette && ctrl => return self.act(Act::More(self.st.selected), self.keyboard()),
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if palette && self.focus.is_none() => {
+                let (n, rows) = (self.st.results.len(), crate::views::palette::ROWS);
+                if n > 0 {
+                    self.st.selected = match k {
+                        VK_UP => (self.st.selected + n - 1) % n,
+                        VK_DOWN => (self.st.selected + 1) % n,
+                        VK_PRIOR => self.st.selected.saturating_sub(rows),
+                        _ => (self.st.selected + rows).min(n - 1),
+                    };
+                    self.st.first = smooth_core::palette::top(self.st.first, self.st.selected, rows, n);
+                    self.dirty |= topic::SEARCH;
+                }
+                return;
+            }
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
@@ -1110,11 +1149,13 @@ impl App {
                 return;
             }
             VK_RETURN if self.focus.is_none() => {
-                if searching {
-                    let hit = self.st.results.get(self.st.selected).cloned();
-                    if let Some(h) = hit {
-                        let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_))).map(|m| m.2.clone());
-                        self.act(admin.unwrap_or(h.act), self.keyboard());
+                if searching || palette {
+                    let chosen = self.st.selected;
+                    if let Some(h) = self.st.results.get(chosen).cloned() {
+                        let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_) | Act::Profile(_, true))).map(|m| m.2.clone());
+                        // The palette has something to do afterwards, which goes with the row and not with what it does.
+                        let act = if palette { Act::Result(chosen) } else { h.act };
+                        self.act(admin.unwrap_or(act), self.keyboard());
                     }
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
@@ -1327,6 +1368,7 @@ impl App {
             Key::Win => toggle(self, What::Start, true),
             Key::Search => toggle(self, What::Start, false),
             Key::Clips => toggle(self, What::Clips, false),
+            Key::Palette => toggle(self, What::Palette, false),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Notifications => {
