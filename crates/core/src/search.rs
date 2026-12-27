@@ -115,6 +115,11 @@ pub fn as_url(q: &str) -> Option<String> {
     }
     let host = q.split(['/', '?', '#']).next()?;
     let (host, port) = host.split_once(':').unwrap_or((host, "443"));
+    // This computer and the ones around it have no name with an ending, and seldom a certificate.
+    let near = host.parse::<std::net::Ipv4Addr>().is_ok_and(|a| a.is_loopback() || a.is_private() || a.is_link_local());
+    if (near || host.eq_ignore_ascii_case("localhost")) && port.parse::<u16>().is_ok() {
+        return Some(format!("http://{q}"));
+    }
     let tld = host.rsplit('.').next()?.to_ascii_lowercase();
     let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
     (host.contains('.') && !host.starts_with('.') && !host.contains('@') && port.parse::<u16>().is_ok() && known.contains(&tld.as_str())).then(|| format!("https://{q}"))
@@ -157,6 +162,12 @@ mod tests {
             assert_eq!(as_url(q), Some(format!("https://{q}")));
         }
         assert_eq!(as_url("HTTPS://Example.com").as_deref(), Some("HTTPS://Example.com"));
+        for q in ["localhost:3000", "127.0.0.1:8080", "192.168.1.1", "10.0.0.2/admin", "localhost", "169.254.1.1"] {
+            assert_eq!(as_url(q), Some(format!("http://{q}")));
+        }
+        for q in ["8.8.8.8", "1.5", "192.168.1", "localhost:x", "192.168.1.300"] {
+            assert_eq!(as_url(q), None, "{q}");
+        }
         for q in ["ola@example.com", "example.com:x", "example.com:", "example.com:99999", "notes.txt?a.com", ".com:80", "https://"] {
             assert_eq!(as_url(q), None, "{q}");
         }
