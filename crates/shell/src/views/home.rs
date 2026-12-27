@@ -160,8 +160,12 @@ fn kept(ui: &mut Ui, mut list: Rect, on: Tab) {
             Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
         }
     } else {
-        // Under the stash and the notifications are buttons for all of them. A tray has none.
-        let extra = if on == Tab::Todo || on == Tab::Stash && !st.stash_shown() { 0.0 } else { 34.0 };
+        if on == Tab::Notes {
+            // Stays where it is however many there are: at the end of the list it was out of sight from the third on.
+            ui.button(list.cut_bottom(30.0).center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+        }
+        // Under the stash are buttons for all of it. A tray has none.
+        let extra = if on == Tab::Stash && st.stash_shown() { 34.0 } else { 0.0 };
         ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
     }
 }
@@ -446,7 +450,6 @@ pub fn body(ui: &mut Ui) {
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
     }
 }
