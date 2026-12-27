@@ -82,6 +82,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::Front) => APPS | ICONS,
         What::Island(I::ShowDesktop) => 0,
+        What::Island(I::Scripts) => VIEW,
         What::Island(I::Folders) => ICONS | VIEW | APPS,
         What::Stack(_) => FOLDER | ICONS | VIEW,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,

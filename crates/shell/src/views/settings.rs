@@ -34,6 +34,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Arrange => (g::MORE, tr("Arrangement")),
         Page::Quick => (g::SPEED, tr("Quick settings")),
         Page::Windows => (g::WINDOW, tr("Windows and switching")),
+        Page::Connect => (g::LINK, tr("Other apps")),
     }
 }
 
@@ -278,6 +279,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ShowDesktop => tr("Show desktop"),
         Island::Folders => tr("Folders"),
         Island::Front => tr("App in front"),
+        Island::Scripts => tr("Scripts"),
     }
 }
 
@@ -413,6 +415,27 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("Programs that run as administrator keep their look. When Smooth ends, every window is as Windows made it."));
+        }
+        Page::Connect => {
+            l.section(tr("In the island"));
+            l.toggle(tr("What other programs are doing"), tr("They say it with smooth --activity: a title, how far it is, a countdown"), cfg.connect.activities, |c| c.connect.activities ^= true);
+            l.toggle(tr("Downloads"), tr("A file on its way into Downloads, and how much of it is there"), cfg.connect.downloads, |c| c.connect.downloads ^= true);
+            l.toggle(tr("Join meetings"), tr("A click on the island joins a meeting that is about to begin"), cfg.connect.join, |c| c.connect.join ^= true);
+            l.section(tr("Scripts"));
+            l.note(tr("The last line a script writes stands on the bar, and it runs again every minute. How often, and what a click opens, is in the settings file."));
+            for (n, s) in cfg.connect.scripts.iter().enumerate() {
+                let name = if s.name.is_empty() { s.run.clone() } else { format!("{} · {}", s.name, s.run) };
+                let remove = Act::Set(Rc::new(move |c: &mut Config| {
+                    if n < c.connect.scripts.len() {
+                        c.connect.scripts.remove(n);
+                    }
+                }));
+                l.sortable(format!("script:{n}"), &name, None, Some(remove));
+            }
+            l.pair((Field::ScriptName, tr("Name")), (Field::ScriptRun, tr("Command")), tr("Add"), Act::AddScript);
+            if !cfg.connect.scripts.is_empty() && !cfg.bar.shows(Island::Scripts) {
+                l.switch(island_name(Island::Scripts), tr("The island that shows them is off"), false, Act::Set(Rc::new(|c| c.bar.show(Island::Scripts, true))));
+            }
         }
         Page::Top => {
             if !st.ledge() {

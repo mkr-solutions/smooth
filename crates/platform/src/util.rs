@@ -403,8 +403,60 @@ pub fn give_back() {
     }
 }
 
+/// Run a command line as a terminal would, without showing one, and give back what it wrote. `None` if it could not be
+/// started or took longer than `most`: then it is ended.
+pub fn output_of(line: &str, most: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut c = Command::new("cmd.exe");
+    c.raw_arg("/d /s /c \"").raw_arg(line).raw_arg("\"").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
+    let mut child = c.spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    // Read while it runs: a full pipe would make it wait for ever.
+    let reader = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = out.by_ref().take(64 * 1024).read_to_end(&mut text);
+        // Whatever follows is let through, so that it can end.
+        let _ = std::io::copy(&mut out, &mut std::io::sink());
+        text
+    });
+    let began = std::time::Instant::now();
+    let done = loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break true,
+            Ok(None) if began.elapsed() < most => std::thread::sleep(std::time::Duration::from_millis(40)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    // One that was stopped may have left something running that still holds the pipe: that is not waited for.
+    if !done {
+        return None;
+    }
+    let text = reader.join().ok()?;
+    Some(String::from_utf8_lossy(&text).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_command_says_what_it_wrote_and_is_stopped_when_it_takes_too_long() {
+        use std::time::{Duration, Instant};
+        let said = super::output_of("echo one& echo two", Duration::from_secs(10)).unwrap();
+        assert_eq!(smooth_core::activity::last_line(&said), "two");
+        // Quotes and pipes are the command line's own.
+        let said = super::output_of("echo \"a b\" | findstr b", Duration::from_secs(10)).unwrap();
+        assert_eq!(said.trim(), "\"a b\"");
+        assert_eq!(super::output_of("no-such-program-here 2>nul", Duration::from_secs(10)).as_deref().map(str::trim), Some(""));
+        let began = Instant::now();
+        assert_eq!(super::output_of("ping -n 4 127.0.0.1", Duration::from_millis(300)), None);
+        assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+    }
     #[test]
     fn knows_the_language_of_windows() {
         let name = super::ui_language();

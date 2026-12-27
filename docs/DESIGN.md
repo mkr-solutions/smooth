@@ -436,7 +436,7 @@ puts an ellipsis where it would not fit). Pointing at it opens the preview, whic
 `general.advanced` adds pages (`Page::shown`); nothing is hidden from the file. `Config::set_extent` is the short way: just the bar, or
 everything, and `Config::extent` says *own mix* as soon as the five switches behind it disagree.
 
-A list that can be ordered is a list of rows with a key (`List::sortable`: `island:…`, `status:…`, `tile:…`). A row that is
+A list that can be ordered is a list of rows with a key (`List::sortable`: `island:…`, `status:…`, `tile:…`, `script:…`). A row that is
 held moves past the middle of another (`Grab::Row`, `Overlay::rows`), and `Config::reorder` is the one place that knows what the keys
 mean. It is pure and has its tests.
 
@@ -463,12 +463,24 @@ changes, remembered (`App::dressed`), and taken back when Smooth leaves or the s
 (`SMOOTH_TEST`) never does it. Programs with higher rights refuse, which is fine. Anything that needs code inside the other program is
 left to tools made for that.
 
+## What other programs say
+
+`smooth --activity …` finds the window of the running copy and sends it one message (`WM_COPYDATA` with a mark of ours, `win::tell`).
+Windows does not let a program with lower rights send it, and the message filter is left as it is. `core::activity` reads the lines,
+keeps at most eight, and forgets each after ten minutes without news; one timer (`Tick::Activity`) is set for the next one to end, so
+nothing runs while there is none. The pill shows the newest (`Pill::Activity`).
+
+A script is a thread that runs its command, hidden, reads what it writes while it runs, and stops it when it takes longer than its pause
+(`util::output_of`). The thread ends when its sender is dropped, which is how a change of the list starts them anew. Downloads are found
+by watching the folder for names and sizes (`files::watch_folder`, once a second at most, only while switched on), and the calendar gives
+the link of a meeting (`ics::meeting_link`: `https` and a known host, nothing else is ever opened by a click on the pill).
+
 ## Trying things
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`,
-  `quick-own`, `settings-arrange`…
+  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`, `topbar-scripts`, `docked-activity`,
+  `docked-join`, `quick-own`, `settings-arrange`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

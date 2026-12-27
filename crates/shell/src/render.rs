@@ -204,7 +204,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all" | "topbar-all-music" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "docked-activity" | "docked-join" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all"
+        | "topbar-all-music" | "topbar-scripts" | "topbar-activity" => {
             st.cfg.bar.pill_on_top = true;
             st.cfg.bar.top_bar = name.starts_with("topbar");
             if name.starts_with("topbar-all") {
@@ -229,6 +230,31 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 "docked-next" => {
                     st.track = None;
                     st.agents = None;
+                }
+                "docked-join" => {
+                    // A meeting on the net that begins in four minutes.
+                    st.track = None;
+                    st.agents = None;
+                    st.events[0].start = st.now + 240;
+                    st.events[0].link = "https://meet.jit.si/design-review".into();
+                }
+                "docked-activity" | "topbar-activity" => {
+                    st.track = None;
+                    st.agents = None;
+                    st.events.clear();
+                    st.own.clear();
+                    st.activities = vec![activity()];
+                }
+                "topbar-scripts" => {
+                    st.track = None;
+                    st.agents = None;
+                    st.events.clear();
+                    st.own.clear();
+                    let script = |name: &str| smooth_core::config::Script { name: name.into(), run: "x".into(), ..Default::default() };
+                    st.cfg.connect.scripts = vec![script("Build"), script("Tea")];
+                    st.scripts = vec!["passing".into(), "21 °C".into()];
+                    st.cfg.bar.show(Island::Scripts, true);
+                    st.cfg.bar.rise(Island::Scripts, true);
                 }
                 "docked" | "topbar" | "topbar-all" => {
                     st.track = None;
@@ -384,11 +410,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Settings(Page::General)
             }
             Some(("settings", "own")) => {
-                // A button of the user's own, as the page for them shows it.
+                // Buttons and scripts of the user's own, as the pages for them show them.
                 st.cfg.general.advanced = true;
                 st.cfg.quick.add("Router", "http://192.168.1.1");
                 END.set(true);
                 What::Settings(Page::Quick)
+            }
+            Some(("settings", "scripts")) => {
+                st.cfg.general.advanced = true;
+                st.cfg.connect.scripts = vec![smooth_core::config::Script { name: "Build".into(), run: "gh run list -L 1".into(), ..Default::default() }];
+                st.cfg.windows.except = vec!["game.exe".into()];
+                What::Settings(Page::Connect)
             }
             Some(("settings", p)) => {
                 let p = page(p)?;
@@ -412,6 +444,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
+                    "activity" => st.activities = vec![activity()],
                     _ => {}
                 }
                 st.cfg.alerts.agents = Agents::All;
@@ -426,6 +459,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// What a program that is rendering a film would say.
+fn activity() -> smooth_core::activity::Activity {
+    smooth_core::activity::Activity {
+        id: "render".into(),
+        title: "Rendering".into(),
+        text: "Scene 4 of 9".into(),
+        progress: Some(0.42),
+        icon: String::new(),
+        open: String::new(),
+        until: None,
+        ends: i64::MAX,
+    }
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
@@ -876,7 +923,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     }
     st.stash.items[1].pinned = true;
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
-    let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
+    let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), link: String::new(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
     st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
     st.weather = Some(Weather {

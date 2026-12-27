@@ -388,6 +388,10 @@ impl App {
                 self.dirty |= topic::VIEW | topic::SCREEN;
             }
             Act::Run(line) => self.run_line(line),
+            Act::Script(n) => match self.st.cfg.connect.scripts.get(n).map(|s| s.click.clone()) {
+                Some(click) if !click.trim().is_empty() => self.run_line(click),
+                _ => self.run_scripts(),
+            },
             Act::AddTile => {
                 let (name, run) = (self.st.draft(Field::TileName).to_string(), self.st.draft(Field::TileRun).to_string());
                 let mut added = false;
@@ -395,6 +399,22 @@ impl App {
                 if added {
                     self.st.drafts.remove(&Field::TileName);
                     self.st.drafts.remove(&Field::TileRun);
+                    self.set_field(None);
+                    self.dirty |= topic::VIEW | topic::EDIT;
+                }
+            }
+            Act::AddScript => {
+                let (name, run) = (self.st.draft(Field::ScriptName).trim().to_string(), self.st.draft(Field::ScriptRun).trim().to_string());
+                if !run.is_empty() {
+                    self.set(|c| {
+                        // The first one brings its island along: a script nobody sees is of no use.
+                        if c.connect.scripts.is_empty() {
+                            c.bar.show(smooth_core::config::Island::Scripts, true);
+                        }
+                        c.connect.scripts.push(smooth_core::config::Script { name, run, every: 60, click: String::new() })
+                    });
+                    self.st.drafts.remove(&Field::ScriptName);
+                    self.st.drafts.remove(&Field::ScriptRun);
                     self.set_field(None);
                     self.dirty |= topic::VIEW | topic::EDIT;
                 }
@@ -695,8 +715,9 @@ impl App {
             }
             Field::Name | Field::Font | Field::Github | Field::Folder(_) => self.set_field(None),
             // Enter in the last field of the two does what the button next to it does.
-            Field::TileName => {}
+            Field::TileName | Field::ScriptName => {}
             Field::TileRun => self.act(Act::AddTile, self.keyboard()),
+            Field::ScriptRun => self.act(Act::AddScript, self.keyboard()),
             Field::Except => {
                 let exe = text.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or("").to_string();
                 if !exe.is_empty() {

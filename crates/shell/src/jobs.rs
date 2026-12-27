@@ -76,6 +76,10 @@ pub enum Msg {
     Listed(Listing),
     /// How many things are in the Recycle Bin.
     Bin(Option<u64>),
+    /// The last line of one of the user's scripts: which start of them, which script, the line.
+    Script(u64, usize, String),
+    /// The files that are on their way into Downloads, and how large each is by now.
+    Coming(Vec<(String, u64)>),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -109,6 +113,24 @@ impl Link {
         let me = Mutex::new(self.clone());
         Arc::new(move |v| me.lock().unwrap().send(wrap(v)))
     }
+}
+
+/// Run each of the user's scripts now and then again after its pause, for as long as what is returned is kept.
+pub fn scripts(link: &Link, list: &[smooth_core::config::Script], run: u64) -> Vec<Sender<()>> {
+    let start = |(n, s): (usize, &smooth_core::config::Script)| {
+        let (tx, rx) = channel::<()>();
+        let (link, line, pause) = (link.clone(), s.run.clone(), Duration::from_secs(s.pause() as u64));
+        thread("script", move || loop {
+            let said = os::util::output_of(&line, Duration::from_secs(20)).map(|t| smooth_core::activity::last_line(&t)).unwrap_or_default();
+            link.send(Msg::Script(run, n, said));
+            // Until it is time again, or until nobody wants it any more.
+            if !matches!(rx.recv_timeout(pause), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
+                return;
+            }
+        });
+        tx
+    };
+    list.iter().enumerate().map(start).collect()
 }
 
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.

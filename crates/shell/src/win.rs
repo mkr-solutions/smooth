@@ -62,6 +62,8 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// Another program has something to show: the text of `--activity`.
+    Tell(String),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
     Drop(isize, Vec<String>, Option<String>),
@@ -277,6 +279,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            WM_COPYDATA => {
+                let c = l.0 as *const windows::Win32::System::DataExchange::COPYDATASTRUCT;
+                if c.is_null() || (*c).dwData != TELL || (*c).lpData.is_null() || (*c).cbData == 0 || (*c).cbData > 8192 {
+                    return LRESULT(0);
+                }
+                let bytes = std::slice::from_raw_parts((*c).lpData as *const u8, (*c).cbData as usize);
+                push(Ev::Tell(String::from_utf8_lossy(bytes).into_owned()));
+                return LRESULT(1);
+            }
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
@@ -499,6 +510,20 @@ pub fn cancel_ime(h: isize) {
             let _ = ImmNotifyIME(c, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
             let _ = ImmReleaseContext(hwnd(h), c);
         }
+    }
+}
+
+/// What marks our own text among what programs send each other.
+const TELL: usize = 0x536d_6f6f;
+/// Give the instance that is running a text to read. `None` if there is none, else whether it took it. Only programs
+/// with the same rights get through: Windows keeps the others out, and we do not ask it to let them in.
+pub fn tell(text: &str) -> Option<bool> {
+    unsafe {
+        let h = FindWindowW(HOST, &home()).ok()?;
+        let data = windows::Win32::System::DataExchange::COPYDATASTRUCT { dwData: TELL, cbData: text.len() as u32, lpData: text.as_ptr() as *mut _ };
+        let mut took = 0usize;
+        let sent = SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&data as *const _ as isize), SMTO_ABORTIFHUNG, 2000, Some(&mut took));
+        Some(sent.0 != 0 && took == 1)
     }
 }
 

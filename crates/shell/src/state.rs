@@ -121,9 +121,11 @@ pub enum Page {
     Quick,
     /// Alt+Tab, and what is done to the windows of other programs.
     Windows,
+    /// What other programs may show, and the user's own scripts.
+    Connect,
 }
 impl Page {
-    pub const ALL: [Page; 15] = [
+    pub const ALL: [Page; 16] = [
         Page::General,
         Page::Look,
         Page::Bar,
@@ -135,6 +137,7 @@ impl Page {
         Page::Alerts,
         Page::Keys,
         Page::Windows,
+        Page::Connect,
         Page::Ai,
         Page::Feeds,
         Page::Privacy,
@@ -142,7 +145,7 @@ impl Page {
     ];
     /// Only for those who asked for everything there is to set.
     pub fn advanced(self) -> bool {
-        matches!(self, Page::Top | Page::Arrange | Page::Quick | Page::Windows)
+        matches!(self, Page::Top | Page::Arrange | Page::Quick | Page::Windows | Page::Connect)
     }
     pub fn shown(advanced: bool) -> impl Iterator<Item = Page> {
         Page::ALL.into_iter().filter(move |p| advanced || !p.advanced())
@@ -176,6 +179,9 @@ pub enum Field {
     /// A quick button of the user's own: what it is called and what it opens.
     TileName,
     TileRun,
+    /// A script of the user's own: what it is called and its command line.
+    ScriptName,
+    ScriptRun,
     /// A program whose windows are left alone.
     Except,
     Filter,
@@ -273,10 +279,13 @@ pub enum Act {
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
+    /// One of the user's scripts was clicked: open what it names, or run it again.
+    Script(usize),
     /// Open a program, a file or an address of the user's own choosing.
     Run(String),
-    /// Make a quick button of what is written in the fields for it.
+    /// Make a quick button, or a script, of what is written in the fields for it.
     AddTile,
+    AddScript,
     Day(Date),
     Month,
     EventDelete(usize),
@@ -439,6 +448,8 @@ pub enum Pill {
     Shot,
     Code,
     Timer,
+    /// What another program says it is doing.
+    Activity,
     Media,
     /// When it starts, and its title.
     Next(i64, String),
@@ -486,6 +497,10 @@ pub struct State {
     pub in_use: os::privacy::InUse,
     /// The row of a list in the settings that is being dragged.
     pub held_row: Option<String>,
+    /// What other programs say they are doing, the newest first.
+    pub activities: Vec<smooth_core::activity::Activity>,
+    /// The last line of each of the user's scripts, in their order.
+    pub scripts: Vec<String>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -587,6 +602,8 @@ impl State {
             plans: vec![],
             in_use: Default::default(),
             held_row: None,
+            activities: vec![],
+            scripts: vec![],
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
@@ -875,6 +892,8 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
+        } else if !self.activities.is_empty() {
+            Pill::Activity
         } else if track.is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
@@ -887,8 +906,16 @@ impl State {
             Pill::Idle
         }
     }
+    /// Where to join the event that is next, if it is a meeting on the net.
+    pub fn next_link(&self) -> Option<String> {
+        let (start, title) = self.next_event()?;
+        self.events.iter().find(|e| e.start == start && e.title == title && !e.link.is_empty()).map(|e| e.link.clone())
+    }
     /// Whether an island is on the bar right now. A hidden pill comes out for as long as it has something to say.
     pub fn on_bar(&self, i: Island) -> bool {
+        if i == Island::Scripts {
+            return self.cfg.bar.shows(i) && self.scripts.iter().any(|l| !l.is_empty());
+        }
         if i == Island::Front {
             return self.aloft(i) && (self.front().is_some() || self.cfg.bar.top_open && !self.open_on(self.main).is_empty());
         }
@@ -1047,7 +1074,7 @@ mod tests {
         }
         // What the song was hiding comes out.
         st.track = Some(track(true));
-        st.events = vec![Event { title: "Call".into(), place: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
+        st.events = vec![Event { title: "Call".into(), place: String::new(), link: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
         assert_eq!(st.pill(), Pill::Next(st.now + 600, "Call".into()));
         st.cfg.home.media = true;
         assert_eq!(st.pill(), Pill::Media);
@@ -1057,7 +1084,7 @@ mod tests {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         assert!(st.on_bar(Island::Pill));
         st.cfg.bar.show(Island::Pill, false);
-        st.events = vec![Event { title: "Call".into(), place: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
+        st.events = vec![Event { title: "Call".into(), place: String::new(), link: String::new(), start: st.now + 600, end: st.now + 1200, all_day: false }];
         assert!(!st.on_bar(Island::Pill));
         st.volume_until = Some(Instant::now() + std::time::Duration::from_secs(60));
         assert!(st.on_bar(Island::Pill));
@@ -1071,7 +1098,7 @@ mod tests {
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
+        st.events = vec![Event { title: "Holiday".into(), place: String::new(), link: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {
             let v = st.agenda(day);
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
@@ -1086,7 +1113,7 @@ mod tests {
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(), Pill::Next(d.at(15 * 60), "Dentist".into()));
-        st.events = vec![Event { title: "Call".into(), place: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false }];
+        st.events = vec![Event { title: "Call".into(), place: String::new(), link: String::new(), start: d.at(14 * 60 + 45), end: d.at(15 * 60), all_day: false }];
         assert_eq!(st.pill(), Pill::Next(d.at(14 * 60 + 45), "Call".into()));
         // Who has switched the calendar off does not want it in the pill either.
         st.cfg.home.calendar = false;

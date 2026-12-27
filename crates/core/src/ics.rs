@@ -15,16 +15,45 @@ const ZONE_STEPS: u32 = 400_000;
 pub struct Event {
     pub title: String,
     pub place: String,
+    /// Where to join it, if it is a meeting on the net.
+    pub link: String,
     /// Local seconds.
     pub start: i64,
     pub end: i64,
     pub all_day: bool,
 }
 
+/// Where meetings on the net are held.
+const MEETINGS: [&str; 9] = ["zoom.us/", "teams.microsoft.com/", "teams.live.com/", "meet.google.com/", "webex.com/", "whereby.com/", "meet.jit.si/", "gotomeeting.com/", "gotomeet.me/"];
+
+/// The address of a meeting in a text, if there is one: only `https`, and only where meetings are held.
+pub fn meeting_link(text: &str) -> Option<String> {
+    let mut rest = text;
+    while let Some(i) = rest.find("https://") {
+        let url: String = rest[i..].chars().take_while(|c| !c.is_whitespace() && !matches!(c, '<' | '>' | '"' | '\'' | ')' | ']' | '\\')).take(600).collect();
+        let host = url["https://".len()..].split(['/', '?', '#']).next().unwrap_or("");
+        let known = MEETINGS.iter().any(|m| {
+            let m = m.trim_end_matches('/');
+            host == m || host.ends_with(&format!(".{m}"))
+        });
+        if known && url.len() > "https://".len() + host.len() + 1 {
+            return Some(url.trim_end_matches(['.', ',', ';']).to_string());
+        }
+        rest = &rest[i + "https://".len()..];
+    }
+    None
+}
+fn keep_link(link: &mut String, text: &str) {
+    if link.is_empty() {
+        *link = meeting_link(text).unwrap_or_default();
+    }
+}
+
 #[derive(Default, Clone)]
 struct Raw<'a> {
     title: String,
     place: String,
+    link: String,
     /// By the clocks of its zone. The other times are local seconds.
     start: Option<(i64, bool, Option<&'a Zone>)>,
     end: Option<i64>,
@@ -216,6 +245,11 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
             "SUMMARY" => r.title = unescape(val).chars().take(TITLE).collect(),
             "LOCATION" => {
                 r.place = unescape(val).chars().take(PLACE).collect();
+                keep_link(&mut r.link, &r.place);
+            }
+            "URL" | "DESCRIPTION" | "X-GOOGLE-CONFERENCE" | "X-MICROSOFT-SKYPETEAMSMEETINGURL" | "X-MICROSOFT-ONLINEMEETINGEXTERNALLINK" => {
+                let text = unescape(val);
+                keep_link(&mut r.link, &text);
             }
             "DTSTART" => r.start = read(params, val),
             "DTEND" => r.end = local(params, val),
@@ -257,7 +291,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
                 if out.len() == EVENTS {
                     break;
                 }
-                out.push(Event { title: r.title.clone(), place: r.place.clone(), start: s, end: s + len, all_day });
+                out.push(Event { title: r.title.clone(), place: r.place.clone(), link: r.link.clone(), start: s, end: s + len, all_day });
             }
         }
     }
@@ -399,6 +433,15 @@ mod tests {
     fn list(body: &str, from: Date, days: i64) -> Vec<(String, String)> {
         let t = format!("BEGIN:VCALENDAR\r\n{}\r\nEND:VCALENDAR", body.replace('\n', "\r\n"));
         events(&t, from, from.add(days), &|u| u + 3600).into_iter().map(|e| (e.title, format!("{} {}", Date::of(e.start).key(), crate::date::clock(crate::date::minutes(e.start), true)))).collect()
+    }
+    #[test]
+    fn a_meeting_on_the_net_can_be_joined() {
+        assert_eq!(meeting_link("Join: https://us02web.zoom.us/j/123?pwd=abc. See you"), Some("https://us02web.zoom.us/j/123?pwd=abc".into()));
+        assert_eq!(meeting_link("<https://teams.microsoft.com/l/meetup-join/19%3a>"), Some("https://teams.microsoft.com/l/meetup-join/19%3a".into()));
+        assert_eq!(meeting_link("https://example.com/a https://meet.google.com/abc-defg-hij"), Some("https://meet.google.com/abc-defg-hij".into()));
+        // Not what only looks like one, and nothing that is not https.
+        assert_eq!(meeting_link("https://zoom.us.evil.example/j/1 http://zoom.us/j/1 https://notzoom.us/j/1 https://zoom.us/"), None);
+        assert_eq!(meeting_link("Room 4"), None);
     }
 
     #[test]

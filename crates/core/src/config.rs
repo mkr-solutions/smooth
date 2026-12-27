@@ -108,6 +108,8 @@ pub enum Island {
     Folders,
     /// The app in front, by name. Only in the bar at the top.
     Front,
+    /// What the user's own scripts say.
+    Scripts,
 }
 
 impl Island {
@@ -127,6 +129,7 @@ impl Island {
         Island::ShowDesktop,
         Island::Folders,
         Island::Front,
+        Island::Scripts,
     ];
     /// What moves to the top edge with the pill, when there is a bar up there.
     pub const TOP: [Island; 4] = [Island::Front, Island::Pill, Island::Tray, Island::Status];
@@ -140,11 +143,11 @@ impl Island {
     }
     /// There only while the user has put something in it.
     pub fn collects(self) -> bool {
-        matches!(self, Island::Tray | Island::Folders)
+        matches!(self, Island::Tray | Island::Folders | Island::Scripts)
     }
     /// Small enough for the bar at the top, and not there by itself.
     pub fn can_rise(self) -> bool {
-        matches!(self, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Ai | Island::Github | Island::ScreenTime)
+        matches!(self, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Ai | Island::Github | Island::ScreenTime | Island::Scripts)
     }
 }
 
@@ -164,6 +167,7 @@ pub struct Config {
     pub quick: QuickCfg,
     pub switcher: Switcher,
     pub windows: Windows,
+    pub connect: Connect,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -358,6 +362,43 @@ impl Windows {
     }
 }
 
+/// What other programs may show here, and what is watched for them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Connect {
+    /// Programs may show what they are doing in the island: `smooth --activity`.
+    pub activities: bool,
+    /// A download that is under way shows there too.
+    pub downloads: bool,
+    /// A meeting that is about to begin has a button to join it.
+    pub join: bool,
+    /// The user's own programs, whose last line stands on the bar.
+    pub scripts: Vec<Script>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Script {
+    pub name: String,
+    /// A command line. Its last line is shown.
+    pub run: String,
+    /// How often it runs, in seconds.
+    pub every: u32,
+    /// What a click opens. Empty: it runs again.
+    pub click: String,
+}
+impl Script {
+    /// Not more often than this, for the sake of the battery.
+    pub const LEAST: u32 = 5;
+    pub fn pause(&self) -> u32 {
+        self.every.clamp(Self::LEAST, 86_400)
+    }
+}
+impl Default for Connect {
+    fn default() -> Self {
+        Self { activities: true, downloads: false, join: true, scripts: vec![] }
+    }
+}
+
 impl Config {
     /// A row of a list in the settings was dragged onto another one of the same list: it takes its place. A row is
     /// called by its list and what it is, `island:Cpu`, or where it is, `tile:3`. Returns what it is called now.
@@ -387,6 +428,12 @@ impl Config {
                 let t = self.quick.tiles.remove(a);
                 self.quick.tiles.insert(b, t);
                 Some(format!("tile:{b}"))
+            }
+            "script" => {
+                let (a, b) = by_place(self.connect.scripts.len())?;
+                let s = self.connect.scripts.remove(a);
+                self.connect.scripts.insert(b, s);
+                Some(format!("script:{b}"))
             }
             _ => None,
         }
@@ -977,6 +1024,7 @@ impl Config {
             quick: section(&t, "quick"),
             switcher: section(&t, "switcher"),
             windows: section(&t, "windows"),
+            connect: section(&t, "connect"),
         };
         c.repair();
         c
@@ -1033,6 +1081,7 @@ impl Config {
         self.quick.repair();
         self.switcher.wait = self.switcher.wait.min(1000);
         self.windows.except.retain(|e| !e.trim().is_empty());
+        self.connect.scripts.retain(|s| !s.run.trim().is_empty());
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -1086,6 +1135,7 @@ mod tests {
         assert_eq!(c.reorder("tile:0", "island:Disk"), None);
         assert_eq!(c.reorder("tile:99", "tile:0"), None);
         assert_eq!(c.reorder("island:Nope", "island:Disk"), None);
+        assert_eq!(c.reorder("script:0", "script:0"), None);
         assert_eq!(c, was);
     }
     #[test]

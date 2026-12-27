@@ -68,6 +68,8 @@ pub enum Tick {
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
+    /// An activity is over, or counts a second down.
+    Activity,
     Apps,
     Files,
     Towns,
@@ -223,6 +225,10 @@ pub struct App {
     pub cornered: Option<(isize, usize)>,
     /// Windows that were minimised a moment ago and whose picture has not set out yet.
     genies: Vec<isize>,
+    /// Which start of the user's scripts this is, and what keeps them running.
+    pub scripts: (u64, Vec<std::sync::mpsc::Sender<()>>),
+    /// Set while downloads are watched for. `None` until they are for the first time.
+    pub coming: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The windows of other programs that have no line around them or other corners, by our doing.
     pub dressed: HashMap<isize, (bool, smooth_core::config::CornerLook)>,
     /// The window whose picture is on its way out of the bar, to be brought back when it is there.
@@ -369,6 +375,8 @@ impl App {
             revealed: None,
             cornered: None,
             genies: vec![],
+            scripts: (0, vec![]),
+            coming: None,
             dressed: HashMap::new(),
             back: None,
             animated: None,
@@ -409,6 +417,10 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
+        a.watch_downloads();
+        if !a.st.cfg.connect.scripts.is_empty() {
+            a.run_scripts();
+        }
         a.refresh_apps();
         a.wallpaper();
         a.power();
@@ -698,6 +710,7 @@ impl App {
             Tick::Back => self.arrive(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::Activity => self.activities_changed(),
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -885,6 +898,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Tell(text) => self.told(&text),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -1256,6 +1270,8 @@ impl App {
             }),
             Msg::Folders(v) => self.set(move |c| v.into_iter().for_each(|f| c.bar.add_folder(f))),
             Msg::Dropped(files) => self.keep(smooth_core::stash::StashKind::Files(files)),
+            Msg::Script(run, n, line) => self.script_said(run, n, line),
+            Msg::Coming(list) => self.coming(list),
             Msg::Bin(n) => {
                 if st.bin != n {
                     st.bin = n;
@@ -2386,6 +2402,16 @@ impl App {
         }
         if now.windows != was.windows {
             self.dress_windows();
+        }
+        if now.connect.scripts != was.connect.scripts {
+            self.run_scripts();
+        }
+        if now.connect.downloads != was.connect.downloads {
+            self.watch_downloads();
+        }
+        if !now.connect.activities && was.connect.activities {
+            self.st.activities.retain(|a| a.id.starts_with("download:"));
+            self.activities_changed();
         }
         if now.bar.up != was.bar.up || now.bar.status != was.bar.status || now.bar.status_hidden != was.bar.status_hidden || now.bar.battery_percent != was.bar.battery_percent {
             self.dirty |= topic::ALL;

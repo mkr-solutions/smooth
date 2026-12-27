@@ -71,7 +71,7 @@ pub fn pill_height(st: &State) -> f32 {
 /// What a docked pill shows for as long as it likes: the clock, and something small next to it. The rest is news,
 /// and comes out as large as anywhere.
 fn quiet(p: &Pill) -> bool {
-    matches!(p, Pill::Idle | Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Agents)
+    matches!(p, Pill::Idle | Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Agents | Pill::Activity)
 }
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
@@ -134,6 +134,12 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
+            Pill::Activity => {
+                let a = st.activities.first()?;
+                (format!("{}. {}", a.title, activity_says(st, a)), if a.open.is_empty() { Act::Toggle(What::Home) } else { Act::Url(a.open.clone()) })
+            }
+            // A meeting on the net that is about to begin: the click joins it.
+            Pill::Next(start, title) if st.cfg.connect.join && start - st.now <= 300 && st.next_link().is_some() => (format!("{}: {title}", tr("Join")), Act::Url(st.next_link()?)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
@@ -148,7 +154,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Front => st.front().map(|(id, name)| (name, Act::Open(What::Menu(Menu::App(id.to_string()))))),
-        Island::Status | Island::Apps | Island::Tray | Island::Folders => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Folders | Island::Scripts => None,
     }
 }
 
@@ -424,6 +430,30 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             return;
         }
         _ => {}
+    }
+    if i == Island::Scripts {
+        // What the user's own scripts say: each its last line, and a click opens what it names or runs it again.
+        f.gap(6.0);
+        for (n, s) in st.cfg.connect.scripts.iter().enumerate() {
+            let Some(line) = st.scripts.get(n).filter(|l| !l.is_empty()) else { continue };
+            let (line, w) = shortened(f.sh, line, 13.0, 600, 220.0);
+            // Its name before it, so that a bare number says what it counts.
+            let (label, lw) = if s.name.is_empty() { (String::new(), 0.0) } else { shortened(f.sh, &s.name, 12.5, 400, 90.0) };
+            let lead = if lw > 0.0 { lw + 6.0 } else { 0.0 };
+            f.add(lead + w + 18.0, |ui, r| {
+                if lw > 0.0 {
+                    ui.text(&label, rect(r.x + 9.0, r.y, lw, r.h), 12.5, 400, c.dim);
+                }
+                ui.text(&line, rect(r.x + 9.0 + lead, r.y, w, r.h), 13.0, 600, c.text);
+                let name = if s.name.is_empty() { tr("Script") } else { &s.name };
+                let sp = ui.spot(rect(r.x, 4.0, r.w, r.h - 8.0), name, 16.0, Act::Script(n));
+                sp.detail = line.clone();
+                sp.tip = Some(name.into());
+                sp.alt = Act::Open(What::Menu(Menu::Island(Island::Scripts)));
+            });
+        }
+        f.gap(6.0);
+        return;
     }
     f.gap(10.0);
     match i {
@@ -823,15 +853,51 @@ fn pill(f: &mut Flow, st: &State) {
         }
         Pill::Next(start, _) if st.docked() => {
             let min = (start - st.now + 59) / 60;
-            let when = if min > 0 { format!("{min} {}", tr("min")) } else { tr("now").to_string() };
+            let join = st.cfg.connect.join && start - st.now <= 300 && st.next_link().is_some();
+            let when = if join {
+                tr("Join").to_string()
+            } else if min > 0 {
+                format!("{min} {}", tr("min"))
+            } else {
+                tr("now").to_string()
+            };
             let w = f.sh.measure(&when, 12.0, 600, None).0.ceil() + 2.0;
             f.gap(11.0);
             f.add(w, |ui, r| ui.p.icon(g::CALENDAR, r, 13.0, c.accent));
             f.gap(10.0);
             clock(f);
             f.gap(10.0);
-            f.add(w, |ui, r| ui.center(&when, r, 12.0, 600, c.dim));
+            f.add(w, |ui, r| ui.center(&when, r, 12.0, 600, if join { c.accent } else { c.dim }));
             f.gap(11.0);
+        }
+        Pill::Activity if st.docked() => {
+            // What another program is doing: its picture or how far it is on one side, what it says on the other.
+            let Some(a) = st.activities.first() else { return };
+            let said = activity_says(st, a);
+            let (said, w) = shortened(f.sh, &said, 12.0, 600, 86.0);
+            let w = w.max(20.0);
+            f.gap(11.0);
+            f.add(w, |ui, r| activity_mark(ui, a, r));
+            f.gap(10.0);
+            clock(f);
+            f.gap(10.0);
+            f.add(w, |ui, r| ui.center(&said, r, 12.0, 600, c.dim));
+            f.gap(11.0);
+        }
+        Pill::Activity => {
+            let Some(a) = st.activities.first() else { return };
+            f.gap(14.0);
+            f.add(20.0, |ui, r| activity_mark(ui, a, r));
+            f.gap(10.0);
+            let (title, w) = shortened(f.sh, &a.title, 13.0, 600, 200.0);
+            f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
+            let said = activity_says(st, a);
+            if !said.is_empty() {
+                f.gap(8.0);
+                let (said, w) = shortened(f.sh, &said, 12.5, 400, 140.0);
+                f.add(w, |ui, r| ui.text(&said, r, 12.5, 400, c.dim));
+            }
+            f.gap(18.0);
         }
         Pill::Agents if st.docked() => {
             let list = st.busy_agents();
@@ -1054,6 +1120,25 @@ fn pill(f: &mut Flow, st: &State) {
             f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, 400, c.dim);
             f.gap(18.0);
         }
+    }
+}
+
+/// What an activity says next to its title: how long is left, or its text, or how far it is.
+fn activity_says(st: &State, a: &smooth_core::activity::Activity) -> String {
+    match (a.until, a.progress) {
+        (Some(t), _) => countdown((t - st.now).max(0)),
+        (None, _) if !a.text.is_empty() => a.text.clone(),
+        (None, Some(p)) => percent(p),
+        (None, None) => String::new(),
+    }
+}
+/// Its picture, or how far it is as a ring.
+fn activity_mark(ui: &mut Ui, a: &smooth_core::activity::Activity, r: Rect) {
+    let c = ui.c;
+    match (a.progress, a.icon.is_empty()) {
+        (Some(p), _) => ui.p.ring(r.cx(), r.cy(), 7.5, 2.4, p, c.accent, c.track),
+        (None, false) => ui.picture(&IconRef::App(a.icon.clone()), r.center(18.0, 18.0)),
+        (None, true) => ui.p.circle(r.cx(), r.cy(), 3.5, c.accent),
     }
 }
 

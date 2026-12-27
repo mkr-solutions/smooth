@@ -110,6 +110,45 @@ fn find(dir: &str, filter: &str, max: usize) -> Result<Vec<Hit>> {
         .collect())
 }
 
+/// Tell which files in a folder match, and how large they are, whenever something changes there while `on` is set. For
+/// downloads that are under way: nothing is done between changes, and at most once a second during them.
+pub fn watch_folder(dir: String, on: std::sync::Arc<std::sync::atomic::AtomicBool>, wanted: fn(&str) -> bool, post: crate::Post<Vec<(String, u64)>>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+    crate::util::thread("folder", move || unsafe {
+        let Ok(h) = FindFirstChangeNotificationW(&HSTRING::from(dir.as_str()), false, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_SIZE) else { return };
+        if h.is_invalid() {
+            return;
+        }
+        let look = || -> Vec<(String, u64)> {
+            let Ok(all) = std::fs::read_dir(&dir) else { return vec![] };
+            all.flatten()
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    wanted(&name).then(|| (name, e.metadata().map(|m| m.len()).unwrap_or(0)))
+                })
+                .collect()
+        };
+        let mut had = false;
+        loop {
+            if on.load(Relaxed) {
+                let now = look();
+                // Nothing to tell while there was nothing and there is nothing.
+                if had || !now.is_empty() {
+                    had = !now.is_empty();
+                    post(now);
+                }
+            }
+            if WaitForSingleObject(h, INFINITE) != WAIT_OBJECT_0 || FindNextChangeNotification(h).is_err() {
+                let _ = FindCloseChangeNotification(h);
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

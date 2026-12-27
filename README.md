@@ -144,10 +144,11 @@ those who like to tinker:
 - **Bar at the top**: black from edge to edge or glass, the clock at its end instead of in the island, the date short, long or not at all,
   and the apps that are on the screen next to the one in front.
 - **Arrangement**: drag the rows to order the islands and switch each on or off; small islands (memory, processor, disks, network, limits,
-  GitHub, screen time) can stand in the bar at the top instead; what the status shows, and in which order; the battery in numbers.
+  GitHub, screen time, scripts) can stand in the bar at the top instead; what the status shows, and in which order; the battery in numbers.
 - **Quick settings**: which buttons there are, in which order, and buttons of your own that open a program, a file, a folder or an address.
 - **Windows and switching**: how Alt+Tab behaves, no line around the windows of other programs, and their corners round, small or square,
   with a list of programs to leave alone. Programs that run as administrator keep their look, and when Smooth ends every window is as Windows made it.
+- **Other apps**: see below.
 
 ## Your taskbar always comes back
 
@@ -232,6 +233,29 @@ can put a limit on the bar:
 
 `used` is a percentage unless there is an `of`. `resets_at` is a date or Unix seconds, `minutes` is how long the limit runs; both
 may be left out. For several accounts, give a list of these, or `{"accounts": [...]}`. The file is read again every few minutes.
+
+## Other programs in the island
+
+Any program or script can say what it is doing, and the island shows it next to the clock: a title, how far it is, a countdown.
+
+```
+smooth --activity id=render title=Rendering text="Scene 4 of 9" progress=42%
+smooth --activity id=tea title=Tea countdown=180
+smooth --activity id=render end
+```
+
+`id` names it, so that the next call changes it; `progress` is `0.42` or `42%`; `countdown` is seconds until it happens; `seconds` is how
+long it stays without news (ten minutes if nothing is said); `icon` is an app or a picture; `open` is what a click opens. It answers with 0
+when Smooth took it, 1 when Smooth is not running, 2 when something was wrong with what was said. Only programs of the same user, with the
+same rights, are heard, and *Settings → Other apps* switches it off.
+
+**Scripts.** *Settings → Other apps → Scripts* takes a name and a command line. The command runs every minute, hidden, and the last line it
+writes stands on the bar under that name: a build, a temperature, a number of messages. `every` (seconds, at least five) and `click` (what a
+click opens; otherwise it runs again) are in `config.toml`. They are your commands and run with your rights.
+
+**Downloads** shows a file that is on its way into the Downloads folder and how much of it is there, for browsers that keep such a file
+under a name of their own until it is whole. **Join meetings**: when the next event has a link to Zoom, Teams, Meet, Webex, Whereby, Jitsi
+or GoToMeeting and begins within five minutes, the island says *Join* and a click opens it.
 
 ## Known limits
 
