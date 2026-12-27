@@ -168,10 +168,13 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 looks.again();
                 continue;
             };
+            // On some computers asking makes Windows write the list anew. That is not a change to look at.
+            looks.seen(stamp());
             let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
             still_gone(&mut gone, &ids, cleared);
             cleared = false;
             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
+                looks.in_vain();
                 continue;
             }
             let mut now = match read(&ids, &last) {
@@ -201,8 +204,11 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             let new = seen.as_ref().map_or(vec![], |s| ids.difference(s).copied().collect());
             seen = Some(ids);
             if now != last {
+                looks.found();
                 last = now.clone();
                 post(Event::All(now, new));
+            } else {
+                looks.in_vain();
             }
         }
     });
@@ -212,7 +218,6 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn cleared_notifications_stay_gone_until_windows_drops_them() {
         let mut gone = HashSet::new();

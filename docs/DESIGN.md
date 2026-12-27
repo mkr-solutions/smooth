@@ -371,6 +371,10 @@ the time of that file and its write-ahead log: asking Windows for the list takes
 50 of them was all the work an idle Smooth did (`core/looks.rs`). If reading ever stops working, the icon of the app
 is shown instead.
 
+On some computers asking for the list makes Windows write that file anew, and then every look called for the next one: megabytes
+written every second for nothing. So the mark is taken again right after asking (`Looks::seen`), and where marks keep coming
+although no look finds anything new, they are believed less and less often (`Looks::in_vain`), until one does.
+
 The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
 comes forward instead. A message never puts a window away, as a click on the icon does.
 
