@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Corner, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::drop_index;
@@ -76,6 +76,11 @@ impl App {
     pub fn input(&mut self, e: Ev) {
         match e {
             Ev::Move(h, x, y) => self.moved(h, x, y),
+            Ev::Leave(h) if self.screens.iter().any(|s| s.corners.contains(&Some(h))) => {
+                if !self.run.hands_off {
+                    self.in_corner();
+                }
+            }
             Ev::Leave(h) => {
                 // Automatic checks only pretend to have a pointer, so Windows says it is not here.
                 if matches!(self.grab, Grab::None) && !self.run.hands_off {
@@ -116,10 +121,63 @@ impl App {
         }
         self.after(Tick::Reveal, wait);
     }
+    /// The corner of a screen the pointer is in, if something happens there.
+    fn hot_corner(&self) -> Option<(usize, usize, Corner)> {
+        let (x, y) = self.pointer();
+        self.screens.iter().enumerate().find_map(|(n, s)| {
+            let (i, c) = self.st.cfg.general.corners.at(x - s.m.x, y - s.m.y, s.m.w, s.m.h, s.corner_reach())?;
+            Some((n, i, c))
+        })
+    }
+    /// The pointer moved. True if it is in a corner where something happens, which then is all that this means.
+    fn in_corner(&mut self) -> bool {
+        let Some((n, i, _)) = self.hot_corner() else {
+            self.cornered = None;
+            self.cancel(Tick::Corner);
+            return false;
+        };
+        let key = (self.screens[n].m.id, i);
+        if self.cornered != Some(key) && !self.waiting(Tick::Corner) {
+            self.cornered = None;
+            if let Some(wait) = self.beckon(&self.screens[n]).corner() {
+                self.after(Tick::Corner, wait);
+            }
+        }
+        true
+    }
+    /// It stayed there. Somebody who carries a window to the corner means the window.
+    pub fn corner(&mut self) {
+        let Some((n, i, c)) = self.hot_corner() else { return };
+        let carrying = !self.run.hands_off && [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(util::pressed);
+        if carrying || self.beckon(&self.screens[n]).corner().is_none() {
+            return;
+        }
+        let m = self.screens[n].m.id;
+        self.cornered = Some((m, i));
+        match c {
+            Corner::Nothing => {}
+            Corner::Desktop => self.show_desktop(),
+            Corner::Windows => {
+                self.close(false);
+                keys::all_windows();
+            }
+            Corner::Start if self.panel() == Some(&What::Start) => self.close(true),
+            Corner::Start => self.open(What::Start, Some(m), None),
+            Corner::Lock => util::session::lock(),
+        }
+    }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
-        let Some(n) = self.index(h) else { return };
         let pos = (sx, sy);
+        if self.screens.iter().any(|s| s.corners.contains(&Some(h))) {
+            self.last = pos;
+            self.in_corner();
+            return;
+        }
+        let Some(n) = self.index(h) else { return };
         self.last = pos;
+        if self.in_corner() {
+            return;
+        }
         if self.switch_cursor.is_some() && pointer_moved(&mut self.switch_cursor, pos) && matches!(self.hover, Some((_, Slot::Sheet, _))) {
             // Re-evaluate hover if a synthetic move already cached the spot under the still cursor.
             self.hover = None;

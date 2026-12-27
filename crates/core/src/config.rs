@@ -166,6 +166,53 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    pub corners: Corners,
+}
+
+/// What happens when the pointer is pushed into a corner of the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    #[default]
+    Nothing,
+    Desktop,
+    Windows,
+    Start,
+    Lock,
+}
+impl Corner {
+    pub const ALL: [Corner; 5] = [Corner::Nothing, Corner::Desktop, Corner::Windows, Corner::Start, Corner::Lock];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Corners {
+    pub top_left: Corner,
+    pub top_right: Corner,
+    pub bottom_left: Corner,
+    pub bottom_right: Corner,
+}
+impl Corners {
+    /// Top left, top right, bottom left, bottom right.
+    pub fn all(&self) -> [Corner; 4] {
+        [self.top_left, self.top_right, self.bottom_left, self.bottom_right]
+    }
+    pub fn set(&mut self, i: usize, c: Corner) {
+        if let Some(x) = [&mut self.top_left, &mut self.top_right, &mut self.bottom_left, &mut self.bottom_right].into_iter().nth(i) {
+            *x = c;
+        }
+    }
+    /// Which corner of a screen of this size a point is in, if something happens there. A corner reaches `reach` far.
+    pub fn at(&self, x: i32, y: i32, w: i32, h: i32, reach: i32) -> Option<(usize, Corner)> {
+        let side = |v: i32, len: i32| match v {
+            _ if v < 0 || v >= len => None,
+            _ if v < reach => Some(0),
+            _ if v >= len - reach => Some(1),
+            _ => None,
+        };
+        let i = side(y, h)? * 2 + side(x, w)?;
+        Some((i, self.all()[i])).filter(|c| c.1 != Corner::Nothing)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -387,6 +434,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             updates: true,
+            corners: Corners::default(),
         }
     }
 }
@@ -628,6 +676,24 @@ mod tests {
         assert_eq!(c.bar.app_folder(alone).unwrap().apps, ["c"]);
         let c = Config::parse("[bar]\napp_folders = [{ id = 1, apps = [\"a\", \"b\"] }, { id = 1, apps = [\"c\"] }, { id = 2, apps = [\"a\"] }]");
         assert_eq!(c.bar.app_folders.iter().map(|f| f.apps.len()).collect::<Vec<_>>(), [2]);
+    }
+    #[test]
+    fn a_corner_is_hot_only_where_something_was_chosen() {
+        let c = Corners { top_right: Corner::Windows, bottom_left: Corner::Desktop, ..Default::default() };
+        let at = |x, y| c.at(x, y, 1920, 1080, 2);
+        assert_eq!([at(1919, 0), at(1918, 1), at(0, 1079), at(1, 1078)], [Some((1, Corner::Windows)); 2].into_iter().chain([Some((2, Corner::Desktop)); 2]).collect::<Vec<_>>()[..]);
+        // Nothing was chosen for the others, and the edges between them are no corners.
+        assert_eq!([at(0, 0), at(1919, 1079), at(1917, 0), at(1919, 2), at(960, 0), at(0, 540)], [None; 6]);
+        // Another screen begins there.
+        assert_eq!([at(1920, 0), at(-1, 1079)], [None; 2]);
+        let mut d = c;
+        d.set(3, Corner::Lock);
+        d.set(1, Corner::Nothing);
+        assert_eq!(d.all(), [Corner::Nothing, Corner::Nothing, Corner::Desktop, Corner::Lock]);
+        // Nothing is hot until somebody says so, and it is written as words.
+        assert_eq!(Config::default().general.corners.all(), [Corner::Nothing; 4]);
+        let text = toml::to_string(&General { corners: c, ..Default::default() }).unwrap();
+        assert!(text.contains("top_right = \"windows\"") && text.contains("bottom_left = \"desktop\""), "{text}");
     }
     #[test]
     fn the_pill_docks_at_the_top_only_away_from_the_bar() {

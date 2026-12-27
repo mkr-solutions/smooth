@@ -238,6 +238,17 @@ reaches it), whether the pointer called it back, whether something of it is open
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
+## Corners of the screen
+
+A corner of the screen can do something when the pointer is pushed into it (*Settings → General → Screen corners*): show the desktop, show
+all windows, open Start, lock. Each such corner has a window of its own, a few pixels large, that nobody sees; a corner that does nothing
+has none. The window for clicks is not made larger for this: one that covers a screen is taken for a program in full screen. Where the
+pointer is, not which window heard it, says whether it is in a corner, since the thread that calls the bar back runs through the lower ones.
+
+The pointer has to stay for a moment, so that one passing through does nothing, and has to leave before the same corner does it again.
+Nothing happens while a mouse button is down: that is a window being carried there. Nothing happens over what is full screen either, where
+a pointer is put into the corner to be out of the way.
+
 ## Moving windows
 
 A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every

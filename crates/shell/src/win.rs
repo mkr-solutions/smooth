@@ -343,6 +343,19 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         Ok((id(show), id(input)))
     }
 }
+/// A window nobody sees, in a corner of a screen, that says when the pointer is there.
+pub fn corner(x: i32, y: i32, size: i32) -> Result<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None)?;
+        let style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+        let h = CreateWindowExW(style, CLASS, w!(""), WS_POPUP, x, y, size, size, None, None, Some(hi.into()), None)?;
+        let _ = SetPropW(h, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+        let on = BOOL(1);
+        let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(h, windows::Win32::Graphics::Dwm::DWMWA_EXCLUDED_FROM_PEEK, &on as *const _ as _, 4);
+        let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        Ok(id(h))
+    }
+}
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {
     unsafe {

@@ -99,6 +99,9 @@ comes out for notifications, codes, screenshots and the volume. The settings sta
 shows the time, and whatever the pill has to say: music, a notification, the volume, a timer. Rest the pointer on it and Home opens. Drag
 files or text onto it and they wait there until you drag them out again, also when the stash is switched off in Home. It stays when the bar hides. In a full-screen app it leaves with the bar and comes back with it.
 
+*Settings → General → Screen corners* lets a corner of the screen do something when you push the pointer into it: show the desktop, show
+all windows, open Start, or lock.
+
 *Settings → Appearance → Liquid glass* makes the glass clearer and puts light on its edges.
 
 Over a film or another full-screen app, rest the pointer at the edge of the screen for a moment and the bar comes out. Games keep the

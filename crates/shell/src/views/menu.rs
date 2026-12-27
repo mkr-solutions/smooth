@@ -134,6 +134,15 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::Corner(n) => {
+            let now = st.cfg.general.corners.all().get(*n).copied();
+            let n = *n;
+            let line = |c: smooth_core::config::Corner| {
+                let act = Act::Set(std::rc::Rc::new(move |cfg: &mut smooth_core::config::Config| cfg.general.corners.set(n, c)));
+                i(if now == Some(c) { g::CHECK } else { NONE }, super::settings::corner_name(c), act)
+            };
+            smooth_core::config::Corner::ALL.map(line).into()
+        }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

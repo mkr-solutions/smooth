@@ -177,6 +177,17 @@ macro_rules! picks {
     };
 }
 
+/// What a corner of the screen does.
+pub fn corner_name(c: Corner) -> &'static str {
+    match c {
+        Corner::Nothing => tr("Off"),
+        Corner::Desktop => tr("Show desktop"),
+        Corner::Windows => tr("All windows"),
+        Corner::Start => tr("Start"),
+        Corner::Lock => tr("Lock"),
+    }
+}
+
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -213,6 +224,12 @@ fn rows(l: &mut List, p: Page) {
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.section(tr("Screen corners"));
+            let widest = Corner::ALL.map(|c| l.ui.p.measure(corner_name(c), 13.0, 600)).into_iter().fold(0.0, f32::max);
+            for (n, (title, now)) in [tr("Top left"), tr("Top right"), tr("Bottom left"), tr("Bottom right")].into_iter().zip(cfg.general.corners.all()).enumerate() {
+                l.select(title, "", corner_name(now), widest, Menu::Corner(n));
+            }
+            l.note(tr("Push the pointer into a corner of the screen and this happens. Not over anything that is full screen."));
         }
         Page::Look => {
             l.section(tr("Glass"));

@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
-use smooth_core::config::{Edge, Island};
+use smooth_core::config::{Corner, Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -128,6 +128,11 @@ pub struct Beckon {
     pub at_bar: bool,
 }
 impl Beckon {
+    /// How long the pointer has to stay in a corner of the screen for something to happen, in milliseconds. A film or a
+    /// game has its corners to itself: that is where a pointer is put to be out of the way.
+    pub fn corner(self) -> Option<u64> {
+        (!self.full).then_some(140)
+    }
     /// How long it has to stay to call the bar, in milliseconds. `None`: it does not call it.
     pub fn calls(self) -> Option<u64> {
         match self {
@@ -200,6 +205,8 @@ pub struct Overlay {
     /// What is being dragged out of the stash.
     held: Option<Held>,
     region: Vec<(i32, i32, i32, i32, i32)>,
+    /// The windows in the corners where something happens: top left, top right, bottom left, bottom right.
+    pub corners: [Option<isize>; 4],
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
     alone: bool,
@@ -264,6 +271,7 @@ impl Overlay {
             shot_flight: None,
             held: None,
             region: vec![],
+            corners: [None; 4],
             side: Side::Here,
             alone: false,
             unseen: false,
@@ -629,8 +637,30 @@ impl Overlay {
         [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
+    /// How far a corner of the screen reaches, in pixels.
+    pub fn corner_reach(&self) -> i32 {
+        (2.0 * self.scale).round().max(2.0) as i32
+    }
+    /// A corner where something happens hears the pointer. The others have no window.
+    fn hot_corners(&mut self, st: &State) {
+        let reach = self.corner_reach();
+        for (i, c) in st.cfg.general.corners.all().into_iter().enumerate() {
+            match (c != Corner::Nothing, self.corners[i]) {
+                (true, None) => {
+                    let (x, y) = (if i % 2 == 0 { self.m.x } else { self.m.x + self.m.w - reach }, if i < 2 { self.m.y } else { self.m.y + self.m.h - reach });
+                    self.corners[i] = win::corner(x, y, reach).ok();
+                }
+                (false, Some(h)) => {
+                    win::destroy(h);
+                    self.corners[i] = None;
+                }
+                _ => {}
+            }
+        }
+    }
     /// Take clicks exactly where there is glass.
     fn mask(&mut self, st: &State) {
+        self.hot_corners(st);
         let k = self.scale;
         let mut v: Vec<_> = vec![];
         if self.side != Side::Here && !self.kept_off {
@@ -997,6 +1027,7 @@ impl Drop for Overlay {
         self.strip = None;
         crate::uia::forget(self.input);
         crate::drop::refuse(self.input);
+        self.corners.iter().flatten().for_each(|h| win::destroy(*h));
         win::destroy(self.input);
         win::destroy(self.show);
     }
@@ -1058,6 +1089,11 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
+    }
+    #[test]
+    fn corners_are_left_to_what_is_full_screen() {
+        assert_eq!(Beckon::default().corner(), Some(140));
+        assert_eq!(Beckon { full: true, at_bar: true, ..Default::default() }.corner(), None);
     }
     #[test]
     fn start_stays_with_the_apps_when_the_pill_is_docked() {

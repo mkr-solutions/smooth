@@ -59,6 +59,8 @@ pub enum Tick {
     /// An app has been held over another one for a while.
     Onto,
     Reveal,
+    /// The pointer has been in a corner of the screen for a while.
+    Corner,
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Icons of what is being started hop again.
@@ -215,6 +217,8 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    /// The corner the pointer is in, once what it does there has happened. Once per visit.
+    pub cornered: Option<(isize, usize)>,
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -328,6 +332,7 @@ impl App {
             parked: None,
             reached: vec![],
             revealed: None,
+            cornered: None,
             game: false,
             visible: true,
             listening: None,
@@ -643,6 +648,7 @@ impl App {
                     self.look_around();
                 }
             }
+            Tick::Corner => self.corner(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {

@@ -75,6 +75,8 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// What a corner of the screen does: top left, top right, bottom left, bottom right.
+    Corner(usize),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
