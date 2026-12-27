@@ -38,6 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// The clock on the bar counts the seconds.
+    Clock,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -433,7 +435,7 @@ impl App {
         a.look_in_bin();
         a.own_animation(true);
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Clock, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -637,6 +639,17 @@ impl App {
                 self.screen_time();
                 self.look_in_bin();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
+            }
+            Tick::Clock => {
+                // Only for those who want to see the seconds, and then right when one begins.
+                if self.st.cfg.general.seconds {
+                    self.st.now = util::local_now();
+                    if self.visible {
+                        self.dirty |= topic::CLOCK;
+                    }
+                    let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64);
+                    self.after(Tick::Clock, 1005 - into.min(1000));
+                }
             }
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
@@ -2432,6 +2445,12 @@ impl App {
         }
         if now.windows != was.windows {
             self.dress_windows();
+        }
+        if now.general.seconds != was.general.seconds {
+            self.st.now = util::local_now();
+            self.cancel(Tick::Clock);
+            self.after(Tick::Clock, 0);
+            self.dirty |= topic::CLOCK;
         }
         if now.look.icon_pack != was.look.icon_pack {
             self.st.pack.clear();

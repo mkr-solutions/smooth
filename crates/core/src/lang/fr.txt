@@ -684,3 +684,6 @@ Their own = Les leurs
 Icons of apps = Icônes des applications
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Un jeu donne aux applications de la barre des icônes d’un même style. Les jeux sont des logiciels libres faits par d’autres. L’icône de chaque application est récupérée une fois sur GitHub et conservée sur ce PC ; GitHub peut voir quelles icônes sont demandées. Une application que le jeu ne connaît pas garde sa propre icône.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Un jeu d’icônes, si vous en choisissez un, est récupéré sur GitHub, icône par icône.
+Seconds in the clock = Secondes dans l’horloge
+Music in the pill = Musique dans la pilule
+What is playing, next to the clock = Ce qui est en lecture, à côté de l’horloge

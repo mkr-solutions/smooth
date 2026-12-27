@@ -684,3 +684,6 @@ Their own = Vlastní
 Icons of apps = Ikony aplikací
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Sada dá aplikacím na liště ikony v jednom stylu. Sady jsou svobodný software od jiných autorů. Ikona každé aplikace se jednou stáhne z GitHubu a uloží v tomto počítači; GitHub vidí, o které ikony se žádá. Aplikace, kterou sada nezná, si ponechá vlastní ikonu.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Sada ikon, pokud si nějakou vyberete, se stahuje z GitHubu ikonu po ikoně.
+Seconds in the clock = Sekundy v hodinách
+Music in the pill = Hudba v pilulce
+What is playing, next to the clock = Co právě hraje, vedle hodin

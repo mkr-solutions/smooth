@@ -686,3 +686,6 @@ Their own = アプリのもの
 Icons of apps = アプリのアイコン
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = セットを選ぶと、バーのアプリのアイコンが統一されたスタイルになります。セットは他の人が作ったフリーソフトウェアです。各アプリのアイコンは GitHub から一度だけ取得してこの PC に保存します。どのアイコンを取得したかは GitHub に伝わります。セットにないアプリは元のアイコンのままです。
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = アイコンのセットを選ぶと、GitHub からアイコンを 1 つずつ取得します。
+Seconds in the clock = 時計に秒を表示
+Music in the pill = ピルに音楽を表示
+What is playing, next to the clock = 再生中の曲を時計の横に

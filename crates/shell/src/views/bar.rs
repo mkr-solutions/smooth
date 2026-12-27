@@ -371,7 +371,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 if date.is_some() {
                                     f.gap(7.0);
                                 }
-                                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                                f.sized(&st.clock_now(), &st.clock_widest(), 13.5, 600, c.text);
                             }
                         });
                     }
@@ -817,7 +817,7 @@ fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     // With the clock at the end of the bar up there, the middle of the island is empty like a notch.
     let clock = |f: &mut Flow| match st.pill_clock() {
-        true => f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text),
+        true => f.sized(&st.clock_now(), &st.clock_widest(), 13.5, 600, c.text),
         false => f.gap(18.0),
     };
     // Up there it is the clock of the screen. One small thing may stand on either side of it, both sides as wide, so that

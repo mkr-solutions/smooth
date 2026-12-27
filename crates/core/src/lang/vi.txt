@@ -687,3 +687,6 @@ Their own = Mặc định
 Icons of apps = Biểu tượng ứng dụng
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Một bộ biểu tượng cho các ứng dụng trên thanh biểu tượng cùng một phong cách. Các bộ này là phần mềm tự do do người khác tạo. Biểu tượng của mỗi ứng dụng được tải từ GitHub một lần và lưu trên máy này; GitHub có thể thấy biểu tượng nào được yêu cầu. Ứng dụng mà bộ không có sẽ giữ biểu tượng riêng.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Bộ biểu tượng, nếu bạn chọn, được tải từ GitHub từng biểu tượng một.
+Seconds in the clock = Giây trên đồng hồ
+Music in the pill = Nhạc ở nút trung tâm
+What is playing, next to the clock = Bài đang phát, cạnh đồng hồ

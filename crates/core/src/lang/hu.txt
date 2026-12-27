@@ -684,3 +684,6 @@ Their own = A sajátjuk
 Icons of apps = Alkalmazások ikonjai
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Egy készlet egységes stílusú ikonokat ad a sávon lévő alkalmazásoknak. A készletek mások által készített szabad szoftverek. Minden alkalmazás ikonja egyszer töltődik le a GitHubról, és ezen a gépen marad; a GitHub láthatja, mely ikonokat kérik. Az az alkalmazás, amelyet a készlet nem ismer, megtartja a saját ikonját.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Az ikonkészlet, ha választasz egyet, ikononként töltődik le a GitHubról.
+Seconds in the clock = Másodpercek az órában
+Music in the pill = Zene a pirulában
+What is playing, next to the clock = Ami éppen szól, az óra mellett

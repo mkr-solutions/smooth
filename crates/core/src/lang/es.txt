@@ -686,3 +686,6 @@ Their own = Los suyos
 Icons of apps = Iconos de las aplicaciones
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Un conjunto da a las aplicaciones de la barra iconos de un mismo estilo. Los conjuntos son software libre hecho por otros. El icono de cada aplicación se descarga de GitHub una vez y se guarda en este PC; GitHub puede ver qué iconos se piden. Una aplicación que el conjunto no conoce conserva su propio icono.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Un conjunto de iconos, si eliges uno, se descarga de GitHub icono a icono.
+Seconds in the clock = Segundos en el reloj
+Music in the pill = Música en la píldora
+What is playing, next to the clock = Lo que suena, junto al reloj

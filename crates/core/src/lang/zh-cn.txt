@@ -686,3 +686,6 @@ Their own = 自带
 Icons of apps = 应用图标
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = 图标集为任务栏上的应用提供风格统一的图标。这些图标集是他人制作的自由软件。每个应用的图标只从 GitHub 获取一次并保存在这台电脑上；GitHub 可以看到请求了哪些图标。图标集中没有的应用保留自己的图标。
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = 如果选择了图标集，会从 GitHub 逐个获取图标。
+Seconds in the clock = 时钟显示秒
+Music in the pill = 在胶囊中显示音乐
+What is playing, next to the clock = 正在播放的内容，显示在时钟旁

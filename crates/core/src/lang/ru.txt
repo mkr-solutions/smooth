@@ -683,3 +683,6 @@ Their own = Свои
 Icons of apps = Значки приложений
 A set gives the apps on the bar icons in one style. The sets are free software made by others. The icon of each app is fetched from GitHub once and kept on this PC; GitHub can see which icons are asked for. An app the set does not know keeps its own icon. = Набор даёт приложениям на панели значки в едином стиле. Наборы — свободное ПО, созданное другими. Значок каждого приложения один раз загружается с GitHub и хранится на этом компьютере; GitHub видит, какие значки запрашиваются. Приложение, которого нет в наборе, сохраняет свой значок.
 A set of icons, if you choose one, is fetched from GitHub, icon by icon. = Набор значков, если вы его выберете, загружается с GitHub по одному значку.
+Seconds in the clock = Секунды в часах
+Music in the pill = Музыка в капсуле
+What is playing, next to the clock = Что играет, рядом с часами

@@ -880,6 +880,19 @@ impl State {
     pub fn visible_track(&self) -> Option<&os::media::Track> {
         self.track.as_ref().filter(|_| self.cfg.home.media)
     }
+    /// The time as the bar shows it, and the widest it gets.
+    pub fn clock_now(&self) -> String {
+        match self.cfg.general.seconds {
+            true => smooth_core::date::clock_to_the_second(self.now, self.h24()),
+            false => self.clock(smooth_core::date::minutes(self.now)),
+        }
+    }
+    pub fn clock_widest(&self) -> String {
+        match self.cfg.general.seconds {
+            true => smooth_core::date::clock_to_the_second(20 * 3600, self.h24()),
+            false => self.clock(20 * 60),
+        }
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
         let track = self.visible_track();

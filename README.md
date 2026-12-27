@@ -198,7 +198,8 @@ Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, Dece
 | The guard process | under 1 MB |
 
 The interface sleeps between events, and the compositor moves things at the refresh rate of each screen without it. Processor
-time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays.
+time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays. A clock
+that shows the seconds (*Settings → General → Seconds in the clock*) wakes it once a second more.
 
 ## Privacy
 
