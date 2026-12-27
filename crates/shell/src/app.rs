@@ -269,6 +269,8 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// The windows that were in front, the last one first.
+    pub recent: Vec<isize>,
     quit: bool,
 }
 
@@ -403,6 +405,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            recent: vec![],
             quit: false,
         };
         a.tidy();
@@ -1004,6 +1007,11 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+        }
+        if self.recent.first() != Some(&h) {
+            self.recent.retain(|w| *w != h);
+            self.recent.insert(0, h);
+            self.recent.truncate(64);
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }

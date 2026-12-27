@@ -9,6 +9,22 @@ pub struct Entry {
     pub minimised: bool,
     /// On the screen that is asked about.
     pub here: bool,
+    /// It stays above the others, like a film in a small window of its own.
+    pub topmost: bool,
+}
+
+/// Windows in the order they were used in. The stack they are in says it, but for those that stay on top: they are
+/// at its head whether they were used or not, and would be gone to at every quick press. `used` are the windows
+/// that were in front, the last one first; it puts those where they belong, and one that never was in front last.
+pub fn by_use(stack: Vec<Entry>, used: &[isize]) -> Vec<Entry> {
+    let rank = |w: isize| used.iter().position(|u| *u == w);
+    let (mut top, mut out): (Vec<Entry>, Vec<Entry>) = stack.into_iter().partition(|e| e.topmost);
+    top.sort_by_key(|e| rank(e.win).unwrap_or(usize::MAX));
+    for t in top {
+        let at = rank(t.win).and_then(|r| out.iter().position(|e| rank(e.win).is_none_or(|o| o > r)));
+        out.insert(at.unwrap_or(out.len()), t);
+    }
+    out
 }
 
 /// `all`: every window, the one used last first. `only`: just the windows of this app, as for the key above Tab.
@@ -37,7 +53,7 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<Entry> {
-        let e = |win, app: &str, minimised, here| Entry { win, app: app.into(), minimised, here };
+        let e = |win, app: &str, minimised, here| Entry { win, app: app.into(), minimised, here, topmost: false };
         vec![e(1, "edit", false, true), e(2, "web", true, true), e(3, "edit", false, false), e(4, "web", false, true), e(5, "mail", true, false)]
     }
     #[test]
@@ -66,6 +82,23 @@ mod tests {
         let apps = Switcher { per_app: true, ..Default::default() };
         assert_eq!(list(&all(), &apps, Some("edit")), [1, 3]);
         assert_eq!(list(&all(), &Switcher::default(), Some("none")), Vec::<isize>::new());
+    }
+    #[test]
+    fn a_window_that_stays_on_top_is_not_the_one_used_last() {
+        let e = |win, topmost| Entry { win, app: String::new(), minimised: false, here: true, topmost };
+        let wins = |v: Vec<Entry>| v.iter().map(|e| e.win).collect::<Vec<_>>();
+        // A film in a small window over a browser, and a game behind them. The film was never in front.
+        let stack = || vec![e(9, true), e(1, false), e(2, false)];
+        assert_eq!(wins(by_use(stack(), &[1, 2])), [1, 2, 9]);
+        assert_eq!(start(&wins(by_use(stack(), &[1, 2])), 1, false), 0, "one step on is the game");
+        // It was used between the two, or it is in front.
+        assert_eq!(wins(by_use(stack(), &[1, 9, 2])), [1, 9, 2]);
+        assert_eq!(wins(by_use(stack(), &[9, 1, 2])), [9, 1, 2]);
+        // Before anything is known the others keep their order, and two on top keep theirs.
+        assert_eq!(wins(by_use(stack(), &[])), [1, 2, 9]);
+        assert_eq!(wins(by_use(vec![e(8, true), e(9, true), e(1, false), e(2, false)], &[1, 9, 8])), [1, 9, 8, 2]);
+        // Windows that were not in front since are older than those that were.
+        assert_eq!(wins(by_use(stack(), &[9])), [9, 1, 2]);
     }
     #[test]
     fn the_first_step_goes_to_the_window_before() {

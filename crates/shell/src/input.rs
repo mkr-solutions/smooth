@@ -1400,8 +1400,12 @@ impl App {
             let front = wins::foreground();
             let here = util::monitor_at(self.pointer().0, self.pointer().1);
             let st = &self.st;
-            let all: Vec<smooth_core::switch::Entry> =
-                st.wins.iter().map(|w| smooth_core::switch::Entry { win: w.hwnd, app: st.owner.get(&w.hwnd).cloned().unwrap_or_default(), minimised: w.minimized, here: w.monitor == here }).collect();
+            let all: Vec<smooth_core::switch::Entry> = st
+                .wins
+                .iter()
+                .map(|w| smooth_core::switch::Entry { win: w.hwnd, app: st.owner.get(&w.hwnd).cloned().unwrap_or_default(), minimised: w.minimized, here: w.monitor == here, topmost: w.topmost })
+                .collect();
+            let all = smooth_core::switch::by_use(all, &self.recent);
             let app = st.owner.get(&front).cloned();
             if one_app && app.is_none() {
                 return self.clear_switch();
