@@ -133,6 +133,8 @@ impl App {
         let shot = self.st.shot.and_then(|s| Some(format!("{BIG}{}", self.st.stash.get(s.id)?.face()?)));
         let open = matches!(self.panel(), Some(What::Clips | What::Shot));
         let mut icons = self.st.icons.borrow_mut();
+        // The search is closed, and what it showed large is not needed.
+        icons.retain(|k, _| !k.starts_with(crate::icons::PEEK));
         let n = icons.keys().filter(|k| k.starts_with(BIG)).count();
         if !open && n > 0 || n > LARGE {
             icons.retain(|k, _| !k.starts_with(BIG) || shot.as_ref() == Some(k));

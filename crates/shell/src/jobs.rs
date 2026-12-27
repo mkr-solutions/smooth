@@ -54,6 +54,8 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     /// The wallpaper was clicked, between the icons.
     DeskClick(()),
+    /// What money is worth today, if the bank could be asked.
+    Rates(Option<smooth_core::convert::Rates>),
     /// The files an app opened last.
     FilesOf(String, Vec<(String, String)>),
     /// Files were dropped on an app.
@@ -385,6 +387,14 @@ pub fn describe(link: &Link, exe: String) {
 pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
+}
+/// The rates of the day, from the European Central Bank. Nothing about the user goes there.
+pub fn rates(link: &Link) {
+    let link = link.clone();
+    thread("rates", move || {
+        let page = os::web::get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml").ok();
+        link.send(Msg::Rates(page.and_then(|p| smooth_core::convert::Rates::read(&p, os::util::now()))));
+    });
 }
 pub fn files_of(link: &Link, id: String) {
     let link = link.clone();

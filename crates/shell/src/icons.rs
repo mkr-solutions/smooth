@@ -12,6 +12,9 @@ pub const FACE: &str = "face:";
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
+/// A file shown large in the search, without opening it.
+pub const PEEK: &str = "peek:";
+
 /// The usual icon for that kind of file, without looking into it.
 pub const KIND: &str = "kind:";
 /// The Recycle Bin; what follows says whether there is something in it, so the picture is drawn anew when that changes.
@@ -21,6 +24,9 @@ pub const BIN: &str = "bin:";
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
         return apps::preview(p, 256);
+    }
+    if let Some(p) = key.strip_prefix(PEEK) {
+        return apps::preview(p, 900);
     }
     if let Some(p) = key.strip_prefix(BIG) {
         return image::load(p, crate::jobs::BIG).ok().or_else(|| apps::preview(p, 256));

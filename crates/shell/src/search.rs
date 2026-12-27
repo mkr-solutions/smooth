@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, convert, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -91,7 +91,108 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
+    if !f.folder {
+        h.more.insert(0, (g::PICTURE, tr("Preview"), Act::Peek(f.path.clone())));
+    }
     h
+}
+/// What Smooth itself does when asked by name: the name in English, and the result.
+fn commands(st: &State) -> Vec<(&'static str, Hit)> {
+    let all: [(&'static str, char, Act); 15] = [
+        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
+        ("Lock", g::LOCK, Act::Session(Session::Lock)),
+        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Restart", g::RESTART, Act::Session(Session::Restart)),
+        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
+        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
+        ("Focus", g::FOCUS, Act::Focus),
+        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
+        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
+        ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Colour picker", g::PICKER, Act::ColorPicker),
+        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Command palette", g::SEARCH, Act::Open(What::Palette)),
+        ("All windows", g::APPS, Act::Overview(None)),
+    ];
+    let there = |name: &str| name != "Weather" || st.weather.is_some();
+    all.into_iter().filter(|c| there(c.0)).map(|(name, glyph, act)| (name, hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, 0))).collect()
+}
+fn setting(name: &'static str, url: &str, glyph: char, score: i32) -> Hit {
+    hit(tr(name), tr("Windows settings"), IconRef::Glyph(glyph), tr("Settings"), Act::Url(url.to_string()), score)
+}
+fn profile_hit(st: &State, p: &smooth_core::palette::Profile) -> Hit {
+    let icon = st.apps.iter().find(|a| is_terminal(&a.id)).map_or(IconRef::Glyph(g::TERMINAL), |a| IconRef::App(a.id.clone()));
+    let mut h = hit(&p.name, &p.about, icon, tr("Profile"), Act::Profile(p.args(), false), 0);
+    h.more = vec![(g::SHIELD, tr("As administrator"), Act::Profile(p.args(), true))];
+    h
+}
+
+/// The place of what the user gave a short name to: before everything that is only found.
+pub const NAMED: i32 = 2000;
+/// What a result is remembered by: for how often it is opened, and for a short name of the user's own. Nothing
+/// for what is different every time, such as a sum or a search of the web.
+pub fn habit_key(h: &Hit) -> Option<String> {
+    match (&h.act, &h.icon) {
+        (Act::Launch(id), _) => Some(id.clone()),
+        // A terminal that asks which profile is still the terminal.
+        (Act::Sub(Sub::Terminal), IconRef::App(id)) => Some(id.clone()),
+        (Act::Profile(with, _), _) => Some(format!("wt {with}")),
+        (Act::Url(u), _) if !u.starts_with("http") => Some(u.clone()),
+        (Act::Open(w), _) => Some(format!("open:{w:?}")),
+        (Act::Session(s), _) => Some(format!("session:{s:?}")),
+        (Act::Overview(None), _) => Some("overview".into()),
+        _ => None,
+    }
+}
+/// What is opened often comes sooner.
+pub fn learned(st: &State, h: &mut Hit) {
+    if st.cfg.search.learn {
+        if let Some(k) = habit_key(h) {
+            h.score += st.habits.bonus(&k, st.now.div_euclid(86_400));
+        }
+    }
+}
+/// The result that is remembered under this, if it is still there.
+pub fn named(st: &State, key: &str, score: i32) -> Option<Hit> {
+    let mut h = if st.apps.iter().any(|a| a.id == key) {
+        app_hit(st, key, 0)
+    } else if let Some(p) = st.profiles.iter().find(|p| format!("wt {}", p.args()) == key) {
+        profile_hit(st, p)
+    } else if let Some((name, url, glyph)) = PAGES.iter().find(|p| p.1 == key) {
+        setting(name, url, *glyph, 0)
+    } else if let Some((_, h)) = commands(st).into_iter().find(|c| habit_key(&c.1).as_deref() == Some(key)) {
+        h
+    } else if key.contains(":\\") {
+        file_hit(&smooth_platform::files::Hit { name: key.rsplit('\\').next().unwrap_or(key).into(), path: key.into(), folder: false })
+    } else {
+        return None;
+    };
+    h.score = score;
+    Some(h)
+}
+fn nameable(st: &State, h: &Hit) -> bool {
+    habit_key(h).is_some_and(|k| named(st, &k, 0).is_some())
+}
+/// Whether a result has a page of further things to do: what it brings along, or a short name to give it.
+pub fn has_more(st: &State, h: &Hit) -> bool {
+    !matches!(st.pages.last(), Some(Sub::More(_) | Sub::Name(_))) && (!h.more.is_empty() || nameable(st, h))
+}
+/// The page where a short name is typed: what Enter does with it, and the names there are to take away.
+fn naming(st: &State, h: &Hit, typed: &str) -> Vec<Hit> {
+    let Some(key) = habit_key(h) else { return vec![] };
+    let name = typed.trim().to_lowercase();
+    let mut v = vec![];
+    if !name.is_empty() {
+        // A name that is taken goes to this one.
+        let other = st.cfg.search.names.get(&name).filter(|k| **k != key).and_then(|k| named(st, k, 0));
+        let sub = other.map_or(h.title.clone(), |o| tr("Until now: {}").replace("{}", &o.title));
+        v.push(hit(&tr("Call it {}").replace("{}", &name), &sub, h.icon.clone(), "", Act::SetName(name, key.clone()), 0));
+    }
+    for n in st.cfg.search.names.iter().filter(|n| *n.1 == key).map(|n| n.0) {
+        v.push(hit(&tr("Forget the name {}").replace("{}", n), &h.title, IconRef::Glyph(g::DELETE), "", Act::SetName(n.clone(), String::new()), 0));
+    }
+    v
 }
 
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
@@ -101,9 +202,14 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         return vec![];
     }
     let mut v = vec![];
-    if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
+    let comma = smooth_platform::util::decimal_comma();
+    if let Some(x) = calc::eval(q, comma) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
+    }
+    let joiners: Vec<&str> = smooth_core::i18n::words().iter().flat_map(|w| w.into.iter().copied()).collect();
+    if let Some(a) = convert::parse(q, comma, &joiners).and_then(|a| convert::answer(&a, st.cfg.search.money.then_some(&st.rates))) {
+        v.push(hit(&a.title, &a.from, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(a.copy), 995));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
     if let Some(s) = quickadd::timer(q) {
@@ -119,33 +225,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 14] = [
-        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
-        ("Lock", g::LOCK, Act::Session(Session::Lock)),
-        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
-        ("Restart", g::RESTART, Act::Session(Session::Restart)),
-        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
-        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
-        ("Focus", g::FOCUS, Act::Focus),
-        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
-        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
-        ("Clipboard", g::STASH, Act::Open(What::Clips)),
-        ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
-        ("Weather", g::SUN, Act::Open(What::Weather)),
-        ("Command palette", g::SEARCH, Act::Open(What::Palette)),
-    ];
-    for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
-            continue;
-        }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+    for (name, mut h) in commands(st) {
+        if let Some(s) = search::score(q, &h.title).max(search::score(q, name)) {
+            h.score = s - 30;
+            v.push(h);
         }
     }
     for (name, url, glyph) in PAGES {
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
+            v.push(setting(name, url, *glyph, s - 45));
         }
     }
     for w in &st.wins {
@@ -161,6 +249,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     let e = st.cfg.search.engine;
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
+    v.iter_mut().for_each(|h| learned(st, h));
+    // A short name of the user's own is the first answer, whatever else it is the beginning of.
+    if let Some(h) = st.cfg.search.names.get(&q.to_lowercase()).and_then(|key| named(st, key, NAMED)) {
+        let key = habit_key(&h);
+        v.retain(|x| habit_key(x) != key);
+        v.push(h);
+    }
     sort(&mut v);
     v
 }
@@ -180,6 +275,7 @@ pub fn sub_face(s: &Sub) -> (char, &'static str) {
         Sub::Settings => (g::SETTINGS, tr("Windows settings")),
         Sub::Power => (g::POWER, tr("Power")),
         Sub::More(_) => (g::MORE, tr("More")),
+        Sub::Name(_) => (g::TEXT, tr("Short name")),
     }
 }
 /// The pages there are to go into now.
@@ -208,13 +304,7 @@ fn page(st: &State, s: &Sub) -> Vec<Hit> {
         h
     };
     match s {
-        Sub::Terminal => {
-            let icon = st.apps.iter().find(|a| is_terminal(&a.id)).map_or(IconRef::Glyph(g::TERMINAL), |a| IconRef::App(a.id.clone()));
-            let one = |p: &smooth_core::palette::Profile| {
-                with(hit(&p.name, &p.about, icon.clone(), tr("Profile"), Act::Profile(p.args(), false), 0), (g::SHIELD, tr("As administrator"), Act::Profile(p.args(), true)))
-            };
-            st.profiles.iter().map(one).collect()
-        }
+        Sub::Terminal => st.profiles.iter().map(|p| profile_hit(st, p)).collect(),
         Sub::Windows => {
             let one = |w: &smooth_platform::wins::Win| {
                 let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
@@ -239,13 +329,24 @@ fn page(st: &State, s: &Sub) -> Vec<Hit> {
         }
         Sub::More(h) => {
             let rest = h.more.iter().map(|(glyph, name, act)| hit(name, "", IconRef::Glyph(*glyph), "", act.clone(), 0));
-            std::iter::once(hit(tr("Open"), &h.title, h.icon.clone(), "", h.act.clone(), 0)).chain(rest).collect()
+            let mut v: Vec<Hit> = std::iter::once(hit(tr("Open"), &h.title, h.icon.clone(), "", h.act.clone(), 0)).chain(rest).collect();
+            if nameable(st, h) {
+                let key = habit_key(h);
+                let names: Vec<&str> = st.cfg.search.names.iter().filter(|n| Some(n.1) == key.as_ref()).map(|n| n.0.as_str()).collect();
+                v.push(hit(tr("Short name"), &names.join(", "), IconRef::Glyph(g::TEXT), "", Act::Sub(Sub::Name(h.clone())), 0));
+            }
+            v
         }
+        // What is typed there is the name, not a search.
+        Sub::Name(_) => vec![],
     }
 }
 /// What the command palette lists: everything on its first page, and one kind of thing on each of the others.
 pub fn listed(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
+    if let Some(Sub::Name(h)) = st.pages.last() {
+        return naming(st, h, q);
+    }
     let Some(sub) = st.pages.last() else {
         let pages = subs(st);
         if q.is_empty() {
@@ -266,6 +367,7 @@ pub fn listed(st: &State, query: &str) -> Vec<Hit> {
         v.extend(pages.into_iter().filter_map(|s| Some(search::score(q, sub_face(&s).1)? - 30).map(|score| sub_hit(s, score))));
         v.extend(page(st, &Sub::Terminal).into_iter().filter_map(|mut h| {
             h.score = search::score(q, &h.title)? - 60;
+            learned(st, &mut h);
             Some(h)
         }));
         sort(&mut v);
@@ -285,11 +387,15 @@ pub fn listed(st: &State, query: &str) -> Vec<Hit> {
     v.sort_by_key(|h| std::cmp::Reverse(h.score));
     v
 }
+/// A file that the index of Windows found, and not one that is there for its short name.
+pub fn found(h: &Hit) -> bool {
+    matches!(h.icon, IconRef::File(_)) && h.score < NAMED
+}
 /// The same after something changed, keeping the files that were found in the meantime.
 pub fn relisted(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = listed(st, query);
     if st.pages.is_empty() && !query.trim().is_empty() {
-        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
+        v.extend(previous.iter().filter(|h| found(h)).cloned());
         sort(&mut v);
     }
     v
@@ -298,7 +404,7 @@ pub fn relisted(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
     if !v.is_empty() {
-        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
+        v.extend(previous.iter().filter(|h| found(h)).cloned());
         sort(&mut v);
     }
     v
@@ -415,14 +521,83 @@ mod tests {
         let notepad = listed(&st, "notep").remove(0);
         st.pages = vec![Sub::More(Box::new(notepad.clone()))];
         let more = listed(&st, "");
-        assert_eq!(more.len(), notepad.more.len() + 1);
+        assert_eq!(more.len(), notepad.more.len() + 2);
         assert!(matches!(&more[0].act, Act::Launch(id) if id == "notepad") && more[0].sub == "Notepad");
+        assert!(matches!(&more.last().unwrap().act, Act::Sub(Sub::Name(_))));
         // Files that were found stay when the list is made again, but only where everything is searched.
         st.pages.clear();
         let file = file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false });
         assert!(relisted(&st, "notes", std::slice::from_ref(&file)).iter().any(|h| matches!(h.icon, IconRef::File(_))));
         st.pages = vec![Sub::Settings];
         assert!(!relisted(&st, "notes", &[file]).iter().any(|h| matches!(h.icon, IconRef::File(_))));
+    }
+    #[test]
+    fn what_is_opened_often_comes_first() {
+        let mut st = state();
+        let first = |st: &State, q: &str| results(st, q)[0].title.clone();
+        // Both begin with these letters, and the shorter name wins.
+        assert_eq!(first(&st, "not"), "Notion");
+        let day = st.now.div_euclid(86_400);
+        let notepad = results(&st, "notep").remove(0);
+        for _ in 0..3 {
+            st.habits.used(&habit_key(&notepad).unwrap(), day);
+        }
+        assert_eq!(first(&st, "not"), "Notepad");
+        // Not where that is not wanted, and never over what was typed in full.
+        assert_eq!(first(&st, "notion"), "Notion");
+        st.cfg.search.learn = false;
+        assert_eq!(first(&st, "not"), "Notion");
+        // A sum and a search of the web are different every time, and are not remembered.
+        assert!(results(&st, "2+2").iter().all(|h| h.kind != "Result" || habit_key(h).is_none()));
+        assert!(habit_key(results(&st, "zzzz").last().unwrap()).is_none());
+        assert_eq!(habit_key(&results(&st, "shut")[0]).as_deref(), Some("session:ShutDown"));
+    }
+    #[test]
+    fn a_short_name_finds_what_it_was_given_to() {
+        let mut st = state();
+        st.profiles = vec![smooth_core::palette::Profile { name: "Ubuntu".into(), ..Default::default() }, smooth_core::palette::Profile { name: "PowerShell".into(), ..Default::default() }];
+        let ubuntu = listed(&st, "ubun").remove(0);
+        let key = habit_key(&ubuntu).unwrap();
+        // Its page says what Enter will do, and nothing before a name is typed.
+        st.pages = vec![Sub::Name(Box::new(ubuntu.clone()))];
+        assert!(listed(&st, "").is_empty());
+        let call = listed(&st, " UB ").remove(0);
+        assert!(matches!(&call.act, Act::SetName(name, to) if name == "ub" && *to == key));
+        st.cfg.search.names.insert("ub".into(), key.clone());
+        assert!(matches!(&listed(&st, "").last().unwrap().act, Act::SetName(name, to) if name == "ub" && to.is_empty()));
+        // The name is the first answer in both searches, though it is the beginning of nothing.
+        st.pages.clear();
+        assert!(matches!(&listed(&st, "ub")[0].act, Act::Profile(with, false) if with == "-p \"Ubuntu\""));
+        assert!(matches!(&results(&st, "UB")[0].act, Act::Profile(..)));
+        // An app that has one is not listed twice, and a name for something that is gone finds nothing.
+        st.cfg.search.names.insert("n".into(), "notepad".into());
+        let n = results(&st, "n");
+        assert!(matches!(&n[0].act, Act::Launch(id) if id == "notepad") && n.iter().filter(|h| h.title == "Notepad").count() == 1);
+        st.cfg.search.names.insert("gone".into(), "no such app".into());
+        assert!(!results(&st, "gone").iter().any(|h| h.score == NAMED));
+        // A file with a name stays when the list is made again, once.
+        st.cfg.search.names.insert("todo".into(), r"C:\notes.txt".into());
+        let first = results(&st, "todo");
+        assert!(first[0].score == NAMED && !found(&first[0]));
+        assert_eq!(refresh(&st, "todo", &first).iter().filter(|h| h.title == "notes.txt").count(), 1);
+        // Settings of Windows, commands and files can have one too.
+        for key in ["ms-settings:display", "session:Lock", "open:Clips", r"C:\notes.txt"] {
+            assert!(named(&st, key, 0).is_some(), "{key}");
+        }
+        assert!(has_more(&st, &named(&st, "ms-settings:display", 0).unwrap()));
+        st.pages = vec![Sub::More(Box::new(ubuntu))];
+        assert!(listed(&st, "").iter().all(|h| !has_more(&st, h)));
+    }
+    #[test]
+    fn units_are_converted_and_money_only_when_asked_to() {
+        let mut st = state();
+        let first = |st: &State, q: &str| results(st, q)[0].title.clone();
+        assert_eq!(first(&st, "10 km in miles"), "6.2137 mi");
+        assert_eq!(first(&st, "72 f"), "22.2222 °C");
+        st.rates = smooth_core::convert::Rates::read("<Cube time='2026-12-24'><Cube currency='USD' rate='1.25'/></Cube>", 0).unwrap();
+        assert_ne!(first(&st, "10 usd in eur"), "8.00 EUR");
+        st.cfg.search.money = true;
+        assert_eq!(first(&st, "10 usd in eur"), "8.00 EUR");
     }
     #[test]
     fn the_web_is_always_an_option() {

@@ -328,6 +328,7 @@ impl App {
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
                     let more = matches!(self.st.pages.last(), Some(Sub::More(_))) && !matches!(h.act, Act::Sub(_));
+                    self.chose(&h);
                     self.act(h.act, at);
                     // What else could be done with it is done: back to the list it was chosen from.
                     if more && self.panel() == Some(&What::Palette) {
@@ -338,11 +339,28 @@ impl App {
             Act::Sub(s) => self.enter(s),
             Act::Back => self.back(),
             Act::More(i) => {
-                if let Some(h) = self.st.results.get(i).filter(|h| !h.more.is_empty()).cloned() {
+                if let Some(h) = self.st.results.get(i).filter(|h| crate::search::has_more(&self.st, h)).cloned() {
                     self.enter(Sub::More(Box::new(h)));
                 }
             }
             Act::Overview(app) => self.overview(app),
+            Act::Peek(path) => {
+                self.st.peek = Some(path).filter(|p| !p.is_empty());
+                self.dirty |= topic::SEARCH | topic::VIEW;
+            }
+            Act::SetName(name, key) => {
+                self.set(|c| {
+                    if key.is_empty() {
+                        c.search.names.remove(&name);
+                    } else {
+                        c.search.names.insert(name, key);
+                    }
+                });
+                // Back to where everything is found, the new name included.
+                self.st.pages.clear();
+                self.st.drafts.insert(Field::Search, TextBox::default());
+                self.relist();
+            }
             Act::Profile(args, admin) => {
                 self.expect();
                 self.close(false);
@@ -638,6 +656,17 @@ impl App {
         self.poke(id, Poke::Hop(STEP));
         self.bring(w);
     }
+    /// Something was chosen in the search: it comes sooner the next time.
+    pub fn chose(&mut self, h: &Hit) {
+        if !self.st.cfg.search.learn {
+            return;
+        }
+        if let Some(k) = crate::search::habit_key(h) {
+            self.st.habits.used(&k, self.st.now.div_euclid(86_400));
+            self.unsaved.habits = true;
+            self.after(Tick::Save, 5000);
+        }
+    }
     /// The list of the command palette for what is typed now, from its top.
     pub fn relist(&mut self) {
         let q = self.st.draft(Field::Search).to_string();
@@ -646,6 +675,7 @@ impl App {
     }
     /// Go into one of its pages. What was typed was for the page before.
     fn enter(&mut self, s: Sub) {
+        self.st.peek = None;
         self.st.pages.push(s);
         self.st.drafts.insert(Field::Search, TextBox::default());
         self.relist();

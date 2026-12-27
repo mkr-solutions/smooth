@@ -1069,15 +1069,19 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search if self.panel() == Some(&What::Palette) => {
+                (self.st.peek, self.picked) = (None, false);
                 self.relist();
                 if self.st.pages.is_empty() {
                     self.later(Tick::Files, 120);
+                    self.want_rates();
                 }
             }
             Field::Search => {
+                (self.st.peek, self.picked) = (None, false);
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
-                self.dirty |= topic::SEARCH;
+                self.want_rates();
+                self.dirty |= topic::SEARCH | topic::VIEW;
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
@@ -1112,6 +1116,22 @@ impl App {
         let typed = !self.st.draft(Field::Search).is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            // Enough seen of the file.
+            VK_ESCAPE if self.st.peek.is_some() => {
+                self.st.peek = None;
+                self.dirty |= topic::SEARCH | topic::VIEW;
+                return;
+            }
+            // Space shows the file that was chosen with the arrows, and puts it away again. Otherwise it is typed.
+            VK_SPACE if (searching || palette) && self.focus.is_none() && !ctrl => {
+                let file = self.chosen_file();
+                if self.st.peek.is_some() || self.picked && file.is_some() {
+                    self.key_used = true;
+                    self.st.peek = if self.st.peek.is_some() { None } else { file };
+                    self.dirty |= topic::SEARCH | topic::VIEW;
+                    return;
+                }
+            }
             // One step back at a time, as Backspace is where there is nothing left to take away.
             VK_ESCAPE if palette && smooth_core::palette::escape(typed, self.st.pages.len()) == smooth_core::palette::Leave::Back => return self.back(),
             VK_BACK if palette && !typed && !self.st.pages.is_empty() => return self.back(),
@@ -1127,6 +1147,8 @@ impl App {
                     };
                     self.st.first = smooth_core::palette::top(self.st.first, self.st.selected, rows, n);
                     self.dirty |= topic::SEARCH;
+                    self.picked = true;
+                    self.repeek();
                 }
                 return;
             }
@@ -1154,6 +1176,8 @@ impl App {
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;
+                    self.picked = true;
+                    self.repeek();
                 }
                 return;
             }
@@ -1163,6 +1187,10 @@ impl App {
                     if let Some(h) = self.st.results.get(chosen).cloned() {
                         let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_) | Act::Profile(_, true))).map(|m| m.2.clone());
                         // The palette has something to do afterwards, which goes with the row and not with what it does.
+                        // Start, and what Ctrl asks for, do not go through the row.
+                        if !palette || admin.is_some() {
+                            self.chose(&h);
+                        }
                         let act = if palette { Act::Result(chosen) } else { h.act };
                         self.act(admin.unwrap_or(act), self.keyboard());
                     }
@@ -1196,6 +1224,20 @@ impl App {
             VK_UP => self.go(0.0, -1.0),
             VK_DOWN => self.go(0.0, 1.0),
             _ => {}
+        }
+    }
+    /// The file in the row of the search that is chosen, if it is one.
+    fn chosen_file(&self) -> Option<String> {
+        match self.st.results.get(self.st.selected).map(|h| &h.icon) {
+            Some(IconRef::File(p)) => Some(p.clone()),
+            _ => None,
+        }
+    }
+    /// With a file on show, the arrows show the next one, as they do in a folder.
+    fn repeek(&mut self) {
+        if self.st.peek.is_some() {
+            self.st.peek = self.chosen_file();
+            self.dirty |= topic::VIEW;
         }
     }
     /// An action started from the keyboard happens on the open panel.

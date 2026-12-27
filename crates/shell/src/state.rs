@@ -300,6 +300,10 @@ pub enum Act {
     Profile(String, bool),
     /// Every window side by side, or those of one app.
     Overview(Option<String>),
+    /// Show a file large, without opening it. No file: enough seen.
+    Peek(String),
+    /// Give something a short name to find it by, or with nothing to give it to, take that name away.
+    SetName(String, String),
     /// Make a quick button, or a script, of what is written in the fields for it.
     AddTile,
     AddScript,
@@ -378,6 +382,8 @@ pub enum Sub {
     Power,
     /// What else can be done with a result.
     More(Box<Hit>),
+    /// A short name for it is typed here.
+    Name(Box<Hit>),
 }
 
 #[derive(Clone, Debug)]
@@ -589,8 +595,14 @@ pub struct State {
     /// The first row of its list that is in view.
     pub first: usize,
     pub profiles: Vec<smooth_core::palette::Profile>,
+    /// What was opened from the search, and how often.
+    pub habits: smooth_core::habits::Habits,
+    /// What money is worth today, where the user wants it converted.
+    pub rates: smooth_core::convert::Rates,
     /// The windows to switch between are there to look at: they stay until one is chosen, with no key held.
     pub overview: bool,
+    /// The file that is shown large in the search.
+    pub peek: Option<String>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
@@ -689,7 +701,10 @@ impl State {
             pages: vec![],
             first: 0,
             profiles: vec![],
+            habits: Default::default(),
+            rates: Default::default(),
             overview: false,
+            peek: None,
             clips: vec![],
             sort: Sort::All,
             selected: 0,

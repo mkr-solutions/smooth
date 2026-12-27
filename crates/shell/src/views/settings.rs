@@ -605,6 +605,8 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            l.toggle(tr("What I open often comes first"), tr("The list of it stays on this computer"), cfg.search.learn, |c| c.search.learn ^= true);
+            l.toggle(tr("Convert money"), tr("Asks the European Central Bank for the rates of the day"), cfg.search.money, |c| c.search.money ^= true);
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Start fills the screen"), tr("Every app as a large icon; typing still searches"), cfg.search.launchpad, |c| c.search.launchpad ^= true);
@@ -615,8 +617,24 @@ fn rows(l: &mut List, p: Page) {
                 tr("A search in the middle of the screen"),
                 picks!(cfg.search.palette, search.palette; tr("Off") => PaletteKey::Off, "Alt + Space" => PaletteKey::AltSpace, "Win + Alt + Space" => PaletteKey::WinAltSpace),
             );
+            if !cfg.search.names.is_empty() {
+                l.section(tr("Short names"));
+                for (name, key) in &cfg.search.names {
+                    let w = l.ui.p.measure(tr("Remove"), 13.0, 600) + 32.0;
+                    // What it stands for, by its name if it is still there.
+                    let stands = crate::search::named(st, key, 0).map_or(key.clone(), |h| h.title);
+                    if let Some(q) = l.row(name, &stands, w) {
+                        let gone = name.clone();
+                        let act = Act::Set(Rc::new(move |c: &mut Config| {
+                            c.search.names.remove(&gone);
+                        }));
+                        l.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, tr("Remove"), Kind::Normal, act).detail = name.clone();
+                    }
+                }
+            }
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+            l.note(tr("“10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own."));
         }
         Page::Alerts => {
             l.section(tr("Notifications"));

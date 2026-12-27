@@ -85,6 +85,8 @@ pub struct Words {
     pub minutes: Phrases,
     pub seconds: Phrases,
     pub timer: Phrases,
+    /// Between an amount and the unit it is to become, such as "in" or "to", see `convert`.
+    pub into: Phrases,
 }
 impl Words {
     fn set(&mut self, name: &str, value: &'static str) {
@@ -106,6 +108,7 @@ impl Words {
             "minutes" => &mut self.minutes,
             "seconds" => &mut self.seconds,
             "timer" => &mut self.timer,
+            "into" => &mut self.into,
             _ => return,
         };
         *to = list(value);

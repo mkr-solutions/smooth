@@ -121,6 +121,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub habits: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -277,6 +278,10 @@ pub struct App {
     pub recent: Vec<isize>,
     /// The app that something from another program is held over, and whether its window has come forward for it.
     pub sprung: Option<(String, bool)>,
+    /// The row of the search was chosen with the arrows, so Space is meant for it and not for what is typed.
+    pub picked: bool,
+    /// When the rates of the day were asked for last.
+    rates_asked: Option<Instant>,
     /// When a panel was closed last.
     closed: Option<Instant>,
     quit: bool,
@@ -331,6 +336,8 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.habits = store::load(&file("habits.json"));
+        st.rates = store::load(&file("rates.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -415,6 +422,8 @@ impl App {
             pins_were: vec![],
             recent: vec![],
             sprung: None,
+            picked: false,
+            rates_asked: None,
             closed: None,
             quit: false,
         };
@@ -1237,6 +1246,14 @@ impl App {
                     self.show_desktop();
                 }
             }
+            Msg::Rates(r) => {
+                if let Some(r) = r {
+                    st.rates = r;
+                    let _ = store::save(&file("rates.json"), &st.rates);
+                    self.refresh_search();
+                    self.dirty |= topic::SEARCH;
+                }
+            }
             Msg::FilesOf(id, v) => {
                 let new = Some((id, v));
                 if st.files_of != new {
@@ -1254,8 +1271,12 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q && st.pages.is_empty() {
-                    st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
-                    st.results.extend(v.iter().map(crate::search::file_hit));
+                    st.results.retain(|h| !crate::search::found(h));
+                    let mut found: Vec<Hit> = v.iter().map(crate::search::file_hit).collect();
+                    // Not once more the file that is there already, for the short name it has.
+                    found.retain(|f| !st.results.iter().any(|h| crate::search::habit_key(h) == crate::search::habit_key(f)));
+                    found.iter_mut().for_each(|h| crate::search::learned(st, h));
+                    st.results.extend(found);
                     crate::search::sort(&mut st.results);
                     self.dirty |= topic::SEARCH;
                 }
@@ -1640,6 +1661,18 @@ impl App {
     fn watch_wallpaper(&self) {
         let on = self.st.cfg.general.wallpaper_click && !self.run.trial && !self.run.hands_off;
         smooth_platform::desk::watch(on, self.link.post(Msg::DeskClick));
+    }
+    /// Money is being converted and the rates are old: ask for today's, but not with every letter.
+    pub fn want_rates(&mut self) {
+        let st = &self.st;
+        if !st.cfg.search.money || !st.rates.stale(util::now()) || self.rates_asked.is_some_and(|t| t.elapsed().as_secs() < 300) {
+            return;
+        }
+        let joiners: Vec<&str> = smooth_core::i18n::words().iter().flat_map(|w| w.into.iter().copied()).collect();
+        if smooth_core::convert::parse(st.draft(Field::Search), util::decimal_comma(), &joiners).is_some_and(|a| a.money()) {
+            self.rates_asked = Some(Instant::now());
+            jobs::rates(&self.link);
+        }
     }
     fn refresh_search(&mut self) {
         let q = self.st.draft(Field::Search).to_string();
@@ -2045,6 +2078,7 @@ impl App {
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Palette => {
+                (self.st.peek, self.picked) = (None, false);
                 self.st.pages.clear();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 self.set_field(Some(Field::Search));
@@ -2053,6 +2087,7 @@ impl App {
                 self.relist();
             }
             What::Start => {
+                (self.st.peek, self.picked) = (None, false);
                 self.st.pages.clear();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
@@ -2515,6 +2550,11 @@ impl App {
         if now.general.wallpaper_click != was.general.wallpaper_click {
             self.watch_wallpaper();
         }
+        if !now.search.learn && !self.st.habits.uses.is_empty() {
+            // Not wanted any more, so it is not kept either.
+            self.st.habits = Default::default();
+            self.unsaved.habits = true;
+        }
         if now.look.genie != was.look.genie {
             self.own_animation(true);
         }
@@ -2660,6 +2700,9 @@ impl App {
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+        }
+        if u.habits {
+            ok &= store::save(&file("habits.json"), &st.habits).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

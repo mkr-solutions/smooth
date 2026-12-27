@@ -142,17 +142,32 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, "no");
             What::Start
         }
-        "palette" | "palette-typed" | "palette-terminal" | "palette-more" => {
+        "palette" | "palette-typed" | "palette-terminal" | "palette-more" | "palette-name" | "palette-convert" | "palette-peek" => {
             let profiles = [("PowerShell", "Windows.Terminal.PowershellCore"), ("Windows PowerShell", "powershell.exe"), ("Command Prompt", "cmd.exe"), ("Ubuntu", "Windows.Terminal.Wsl")];
             st.profiles = profiles.iter().map(|(n, a)| smooth_core::palette::Profile { name: n.to_string(), guid: String::new(), about: a.to_string() }).collect();
-            let typed = if name == "palette" { "" } else { "no" };
+            let typed = match name {
+                "palette" => "",
+                "palette-convert" => "10 km in miles",
+                _ => "no",
+            };
             st.results = crate::search::listed(st, typed);
             match name {
                 "palette-terminal" => st.pages = vec![Sub::Terminal],
                 "palette-more" => st.pages = vec![Sub::More(Box::new(st.results[0].clone()))],
+                "palette-name" => {
+                    let key = crate::search::habit_key(&st.results[0]).unwrap_or_default();
+                    st.cfg.search.names.insert("np".into(), key);
+                    st.pages = vec![Sub::Name(Box::new(st.results[0].clone()))];
+                }
+                // A picture that every copy of Windows has.
+                "palette-peek" => st.peek = Some(r"C:\Windows\Web\Wallpaper\Windows\img0.jpg".into()),
                 _ => {}
             }
-            let typed = if st.pages.is_empty() { typed } else { "" };
+            let typed = match name {
+                "palette-name" => "pad",
+                _ if st.pages.is_empty() => typed,
+                _ => "",
+            };
             st.drafts.insert(Field::Search, TextBox::new(typed));
             st.field = Some(Field::Search);
             st.results = crate::search::listed(st, typed);
@@ -468,6 +483,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.cfg.look.icon_pack = "papirus".into();
                 END.set(true);
                 What::Settings(Page::Look)
+            }
+            Some(("settings", "names")) => {
+                // The end of the page of the search, with short names of the user's own.
+                st.cfg.search.names.insert("np".into(), "Notes".into());
+                st.cfg.search.names.insert("lock".into(), "session:Lock".into());
+                END.set(true);
+                What::Settings(Page::Search)
             }
             Some(("settings", "own")) => {
                 // Buttons and scripts of the user's own, as the pages for them show them.

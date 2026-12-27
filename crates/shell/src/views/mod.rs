@@ -158,10 +158,10 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
+        What::Start => (format!("start{}{}", st.draft(Field::Search).is_empty(), st.peek.is_some()), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
-        What::Palette => ("palette".into(), st.pages.len().to_string()),
+        What::Palette => ("palette".into(), format!("{}{}", st.pages.len(), st.peek.is_some())),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }

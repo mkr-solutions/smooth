@@ -830,6 +830,12 @@ pub struct SearchCfg {
     pub launchpad: bool,
     /// The keys that bring up the command palette, if any.
     pub palette: PaletteKey,
+    /// What is opened often comes first. The list of it is kept on this computer.
+    pub learn: bool,
+    /// Convert money, with the rates of the European Central Bank, which are asked for.
+    pub money: bool,
+    /// Short names of the user's own, and what each of them stands for.
+    pub names: BTreeMap<String, String>,
 }
 /// Alt+Space is the menu of a window in Windows, and the other one belongs to PowerToys where that is installed: the
 /// user says which of them to take.
@@ -986,7 +992,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false, palette: PaletteKey::Off }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false, palette: PaletteKey::Off, learn: true, money: false, names: BTreeMap::new() }
     }
 }
 impl Default for Alerts {

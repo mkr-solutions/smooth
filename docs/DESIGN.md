@@ -433,6 +433,21 @@ So two things have to stay as they are, because older versions rely on them: the
 GitHub answers “not found” for a repository that is not public. In that case Smooth asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Smooth never sees a token.
 
+## What search learns
+
+`core::habits` counts what is opened from either search, by the same key. A use counts half after thirty days, and the count adds
+to the match by its logarithm and never more than 250: enough to lift the beginning of a word over the beginning of a name once
+something is opened a lot, never enough to beat a name typed in full. Sums, timers and searches of the web have no key and are not
+remembered. The file is `habits.json`; switching the setting off empties it.
+
+`core::convert` reads an amount, a unit and perhaps another one, with `in`, `to` or the words of the user's language between them
+(`@add_into`). A unit alone becomes its counterpart where there is an obvious one, kilometres to miles, and nothing where there is
+not. Money is only converted where the user switched it on, since it needs the rates of the day: the daily file of the European
+Central Bank, asked for when an amount of money is typed and the rates at hand are older than twelve hours, kept as `rates.json`.
+
+Space shows the chosen file large (`State::peek`, the picture `peek:` of `icons::load`). It means that only after the arrows chose
+a row, since otherwise it is a letter of what is being typed.
+
 ## Files
 
 In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
@@ -441,6 +456,8 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `habits.json` | what was opened from the search, and how often |
+| `rates.json` | the rates of the day, where money is converted |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
@@ -534,6 +551,10 @@ the palette opens, and one is opened with `wt.exe -p`. Everything else that can 
 a card) is a page too, `Sub::More`, with the result itself as its first row; when one of them is done and the palette is still there, it
 goes back to the list it came from. Escape takes one step at a time (`core::palette::escape`): what was typed, the page, the palette.
 
+What can be found again can have a short name (`Sub::Name`, kept as `search.names`: the name, and what `search::habit_key` calls
+the result). A name typed in full is the first answer of both searches, `search::NAMED` above anything that is only found, and
+`search::named` makes the result anew from its key, so a name for something that is gone finds nothing.
+
 Unlike the settings it is asked something and then it goes, so it closes when another window is used although it is in the middle. Its
 keys are off by default: Alt+Space belongs to every window and Win+Alt+Space to PowerToys. Both are held back from Windows the way
 Alt+Tab is, with a key without a meaning slipped in so that letting go of Alt does not open a menu.
@@ -552,7 +573,7 @@ made of. `State::icon` then gives the drawing where it would give the icon of th
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`, `topbar-scripts`, `docked-activity`,
-  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`, `docked-seconds`, `docked-no-music`, `palette`, `palette-typed`, `palette-terminal`, `palette-more`…
+  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`, `docked-seconds`, `docked-no-music`, `palette`, `palette-typed`, `palette-terminal`, `palette-more`, `palette-name`, `palette-convert`, `palette-peek`, `overview`, `menu-files`, `settings-names`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

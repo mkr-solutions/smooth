@@ -52,12 +52,19 @@ of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on 
 its file is, or uninstalls it. *Settings → Search → Start fills the screen* makes Start a grid of every app in large icons, like
 Launchpad on a Mac; typing still searches.
 
+Search learns: what you open often comes first, from a list that stays on your computer (*Settings → Search → What I open often
+comes first*). `10 km in miles`, `72 f` or `5 fl oz in ml` converts, and with *Convert money* switched on `$20 in eur` does too, with
+the rates of the day from the European Central Bank. Choose a file with the arrows and <kbd>Space</kbd> shows it large without
+opening it, like Quick Look on a Mac; Space or Escape puts it away.
+
 **The command palette** is the same search in the middle of the screen, on Alt+Space or Win+Alt+Space (*Settings → Search → Command
 palette*; off until you choose one, and typing `command palette` into Start opens it too). A result can open a page of its own:
 Terminal asks which of its profiles to open, and there are pages for the open windows, what was copied, the settings of Windows and
 turning the computer off. Backspace in an empty field or Escape goes back a page, Ctrl+K or a right click lists everything else that
 can be done with a result, and Ctrl+Enter opens an app or a profile as administrator. Alt+Space is otherwise the menu of a window, and
-Win+Alt+Space belongs to the Command Palette of PowerToys where that runs, so the key is yours to choose.
+Win+Alt+Space belongs to the Command Palette of PowerToys where that runs, so the key is yours to choose. That list also gives a
+result a short name of your own, `np` for an app or `ub` for a profile of Terminal: typed in full it is the first answer, in Start
+too, and *Settings → Search* lists the names you gave.
 
 *Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac, and come back out of it.
 
@@ -238,8 +245,10 @@ else talks to the network only once you switch it on:
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
 | A set of icons | the names of the icons asked for, one by one, to the set's repository on GitHub |
+| Money in search | nothing about you or what you typed: the list of the day's rates is fetched from the [European Central Bank](https://www.ecb.europa.eu), at most twice a day and only when an amount of money is typed |
 
-Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
+What you open from the search is counted in a file on your computer, so that it comes first the next time; switch that off and the
+file is emptied. Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
 leaves out what password managers mark as private. AI plan limits come from files T3 Code, the Claude app and Codex keep on
 your computer and from the status line of Claude Code, which you can connect and disconnect in the settings; Smooth never

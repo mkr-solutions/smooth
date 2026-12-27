@@ -40,9 +40,13 @@ pub fn draw(ui: &mut Ui) {
         ui.right(&place, foot.cut_right(w), 11.5, 400, c.faint);
     }
     let enter = if chosen.is_some_and(|h| matches!(h.act, Act::Sub(_))) { tr("Choose") } else { tr("Open") };
-    let more = chosen.is_some_and(|h| !h.more.is_empty()).then(|| ("Ctrl + K", tr("More")));
+    let more = chosen.is_some_and(|h| crate::search::has_more(st, h)).then(|| ("Ctrl + K", tr("More")));
     let esc = if st.pages.is_empty() { tr("Close") } else { tr("Back") };
-    for (key, what) in [Some(("Enter", enter)), more, Some(("Esc", esc))].into_iter().flatten() {
+    let keys = match st.peek {
+        Some(_) => [Some(("Enter", tr("Open"))), Some(("Space", tr("Close"))), None],
+        None => [Some(("Enter", enter)), more, Some(("Esc", esc))],
+    };
+    for (key, what) in keys.into_iter().flatten() {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
         let k = foot.cut_left(w);
         ui.p.fill(k, 6.0, c.track);
@@ -52,8 +56,14 @@ pub fn draw(ui: &mut Ui) {
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
 
+    if let Some(p) = &st.peek {
+        return peek(ui, a, p);
+    }
     if st.results.is_empty() {
-        ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
+        match st.pages.last() {
+            Some(Sub::Name(h)) => ui.empty(a, g::TEXT, tr("Type a short name"), &h.title),
+            _ => ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search)),
+        }
         return;
     }
     for (i, h) in st.results.iter().enumerate().skip(st.first).take(ROWS) {
@@ -66,7 +76,7 @@ pub fn draw(ui: &mut Ui) {
         }
         let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 12.0, Act::Result(i));
         s.role = Role::Radio(i == st.selected);
-        s.alt = if h.more.is_empty() { Act::None } else { Act::More(i) };
+        s.alt = if crate::search::has_more(st, h) { Act::More(i) } else { Act::None };
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(26.0, 26.0));
         r.cut_left(12.0);
@@ -85,4 +95,24 @@ pub fn draw(ui: &mut Ui) {
             ui.text(&h.sub, rect(r.x, r.y + 22.0, r.w, 17.0), 11.5, 400, c.dim);
         }
     }
+}
+
+/// A file as large as there is room for, without opening it. A click anywhere on it puts it away.
+pub fn peek(ui: &mut Ui, mut a: smooth_core::Rect, path: &str) {
+    let c = ui.c;
+    ui.card(a);
+    ui.spot(a, tr("Preview"), 16.0, Act::Peek(String::new()));
+    a = a.inset(14.0, 12.0);
+    let mut words = a.cut_bottom(42.0);
+    a.cut_bottom(8.0);
+    // Until the large picture is here, the small one that is.
+    match ui.st.icon(&format!("{}{path}", crate::icons::PEEK)) {
+        Some(b) => ui.p.image_fit(&b, a, 1.0),
+        None => ui.picture(&IconRef::File(path.into()), a.center(64.0, 64.0)),
+    }
+    let file = std::path::Path::new(path);
+    let name = file.file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned());
+    let folder = file.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    ui.center(&name, words.cut_top(22.0), 14.0, 600, c.text);
+    ui.center(&folder, words, 11.5, 400, c.dim);
 }
