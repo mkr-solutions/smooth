@@ -328,6 +328,8 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
         v
     };
     let (places, mut dates, mut months) = (numbers("BYSETPOS"), numbers("BYMONTHDAY"), numbers("BYMONTH"));
+    // Those the rule names itself, before the day it begins on is taken for want of any.
+    let named = dates.clone();
     if by.is_empty() && dates.is_empty() {
         dates.push(d0.d as i64);
     }
@@ -382,7 +384,9 @@ fn repeat(rule: &str, start: i64, lo: i64, hi: i64, to_local: &dyn Fn(i64) -> i6
             // A daily rule with weekdays keeps to them: "every weekday" is `FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR` in some programs.
             "DAILY" => {
                 let d = d0.add(k);
-                if by.is_empty() || by.iter().any(|b| b.1 == d.weekday()) {
+                // Only the days that fit are counted: "the last day of each month" can be written as a daily rule too.
+                let of_month = named.is_empty() || named.contains(&(d.d as i64)) || named.contains(&(d.d as i64 - d.month_len() as i64 - 1));
+                if of_month && (by.is_empty() || by.iter().any(|b| b.1 == d.weekday())) {
                     emit(d)
                 } else {
                     d.days() * DAY < hi
@@ -530,6 +534,10 @@ mod tests {
         assert_eq!(days("FREQ=YEARLY;BYMONTH=12,11;BYMONTHDAY=24", "20251124T090000", 60), ["2026-11-24", "2026-12-24"]);
         assert_eq!(days("FREQ=MONTHLY;BYMONTHDAY=1,-1", "20251101T090000", 61), ["2026-11-01", "2026-11-30", "2026-12-01", "2026-12-31"]);
         assert_eq!(days("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", "20260101T090000", 400), [""; 0]);
+        // A daily rule that names days of the month: the first of three was on the day it began.
+        assert_eq!(days("FREQ=DAILY;BYMONTHDAY=31,-1;COUNT=3", "20261031T090000", 150), ["2026-11-30", "2026-12-31"]);
+        assert_eq!(days("FREQ=DAILY;BYMONTHDAY=31,-1", "20260131T090000", 62), ["2026-11-30", "2026-12-31"]);
+        assert_eq!(days("FREQ=DAILY;BYMONTHDAY=1,2;BYDAY=TU,WE", "20260101T090000", 62), ["2026-12-01", "2026-12-02"]);
     }
     #[test]
     fn weeks_begin_where_the_rule_says() {
