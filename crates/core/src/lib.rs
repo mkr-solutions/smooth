@@ -8,6 +8,7 @@ pub mod date;
 pub mod edit;
 pub mod feeds;
 pub mod folder;
+pub mod genie;
 pub mod i18n;
 pub mod ics;
 pub mod layout;

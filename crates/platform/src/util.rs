@@ -276,6 +276,23 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// Whether Windows itself moves a window that is minimised, maximised or brought back.
+pub fn window_animation() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut a = ANIMATIONINFO { cbSize: size_of::<ANIMATIONINFO>() as u32, iMinAnimate: 1 };
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETANIMATION, a.cbSize, Some(&mut a as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    }
+    a.iMinAnimate != 0
+}
+/// For as long as the user stays signed in: it is not written down, so the next time it is as it was.
+pub fn set_window_animation(on: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut a = ANIMATIONINFO { cbSize: size_of::<ANIMATIONINFO>() as u32, iMinAnimate: on as i32 };
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_SETANIMATION, a.cbSize, Some(&mut a as *mut _ as *mut _), SPIF_SENDCHANGE);
+    }
+}
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

@@ -283,6 +283,18 @@ the bar. It is nobody's panel then (`grows_from`): it floats over the apps like 
 before, at the size of the search. Icons are loaded as large as they are drawn (`App::icon_size`), which empties the cache of icons
 when the setting changes.
 
+## The genie
+
+*Genie when minimising* (`look.genie`) sends a window that is minimised into its place on the bar: into its own picture there if
+minimised windows have pictures, else into the icon of its app. Windows cannot be told where to (a shell that is not Explorer is never
+asked for that place), so its own animation is switched off for as long as Smooth runs, without writing that down
+(`util::set_window_animation`, `App::own_animation`), and Smooth draws the way itself. The window manager still has the picture of a
+window that is minimised; `Thumbs::fly` takes it `genie::ROWS` times, each time cut to one row, and gives every row its own way.
+`core/genie.rs` knows the way: first the sides bend towards the place, then the rows slide between them into it (`strip`), and for
+the compositor that is written as curves in pieces (`curve`, `plan`), so that nothing of ours runs while the picture moves.
+`EVENT_SYSTEM_MINIMIZESTART` says when; the list of windows is read at once, so that the place on the bar is there to go to.
+Not in a game, and not when Windows is set to do without animations. Bringing a window back and maximising it have no animation meanwhile.
+
 ## Moving windows
 
 A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every

@@ -602,3 +602,5 @@ Minimised windows as pictures = 最小化的窗口显示为图片
 They wait next to the folders, and a click brings one back = 它们在文件夹旁等候，点一下即可恢复
 Start fills the screen = 开始菜单占满屏幕
 Every app as a large icon; typing still searches = 每个应用显示为大图标；输入仍可搜索
+Genie when minimising = 最小化时的神奇效果
+Into its place on the bar. Windows does not animate it meanwhile = 滑入栏上的位置。其间 Windows 不做动画

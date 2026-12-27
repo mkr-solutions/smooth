@@ -600,3 +600,5 @@ Minimised windows as pictures = Minimierte Fenster als Bilder
 They wait next to the folders, and a click brings one back = Sie warten neben den Ordnern, ein Klick holt eines zurück
 Start fills the screen = Start füllt den Bildschirm
 Every app as a large icon; typing still searches = Jede App als großes Symbol; Tippen sucht weiterhin
+Genie when minimising = Flaschengeist beim Minimieren
+Into its place on the bar. Windows does not animate it meanwhile = An seinen Platz auf der Leiste. Windows animiert solange nicht

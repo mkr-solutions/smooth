@@ -48,8 +48,30 @@ impl Tree {
     }
 }
 
+/// A value over time, in pieces that are each `a + b·t + c·t² + d·t³` from when they begin, in seconds.
+pub struct Way {
+    pub pieces: Vec<(f32, [f32; 4])>,
+    /// When it is over, and what the value is then.
+    pub end: (f32, f32),
+}
+/// One row of a picture on its way somewhere: which of its lines, and how wide and tall they are drawn, and where.
+pub struct Row {
+    pub lines: (f32, f32),
+    pub wide: Way,
+    pub tall: Way,
+    pub left: Way,
+    pub top: Way,
+}
+/// A picture in rows that the compositor moves by itself.
+struct Flight {
+    ids: Vec<isize>,
+    rows: Vec<IDCompositionVisual2>,
+    until: std::time::Instant,
+}
+
 pub struct Thumbs {
     win: HWND,
+    flight: Option<Flight>,
     tree: Option<Tree>,
     shown: Vec<Pic>,
     /// The last list applied on the current tree, including windows DWM refused to register.
@@ -93,7 +115,7 @@ fn settled(tree_valid: bool, wanted: &[(isize, Rect)], list: &[(isize, Rect)]) -
 
 impl Thumbs {
     pub fn new(win: isize) -> Thumbs {
-        Thumbs { win: HWND(win as _), tree: None, shown: vec![], wanted: vec![] }
+        Thumbs { win: HWND(win as _), flight: None, tree: None, shown: vec![], wanted: vec![] }
     }
     /// Whether the composition device, if created, is still valid.
     pub fn healthy(&self) -> bool {
@@ -160,6 +182,104 @@ impl Thumbs {
         }
         for p in old {
             self.drop_pic(p);
+        }
+    }
+    /// How large the picture is that the window manager has of a window, also of one that is minimised.
+    pub fn source_size(&self, src: isize) -> Option<(f32, f32)> {
+        unsafe {
+            let id = DwmRegisterThumbnail(self.win, HWND(src as _)).ok()?;
+            let size = DwmQueryThumbnailSourceSize(id).unwrap_or_default();
+            let _ = DwmUnregisterThumbnail(id);
+            (size.cx > 0 && size.cy > 0).then_some((size.cx as f32, size.cy as f32))
+        }
+    }
+    /// Send the picture of a window on its way, row by row. The compositor does the moving, nothing here has to
+    /// run for it. `false` when this cannot be done; then nothing is shown.
+    pub fn fly(&mut self, src: isize, rows: &[Row], seconds: f32) -> bool {
+        self.land();
+        let Some(f) = shared() else { return false };
+        let Some((w, h)) = self.source_size(src) else { return false };
+        let win = self.win;
+        let Some((dev, host)) = self.tree().map(|t| (t.dev.clone(), t.host.clone())) else { return false };
+        let mut flight = Flight { ids: vec![], rows: vec![], until: std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds) };
+        let made = (|| -> Result<()> {
+            unsafe {
+                let way = |w: &Way| -> Result<IDCompositionAnimation> {
+                    let a = dev.CreateAnimation()?;
+                    for (begin, k) in &w.pieces {
+                        a.AddCubic(*begin as f64, k[0], k[1], k[2], k[3])?;
+                    }
+                    a.End(w.end.0 as f64, w.end.1)?;
+                    Ok(a)
+                };
+                const ENABLE_3D: u32 = 0x400_0000;
+                let whole = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
+                let p = DWM_THUMBNAIL_PROPERTIES {
+                    dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
+                    rcDestination: whole,
+                    rcSource: whole,
+                    opacity: 255,
+                    fVisible: true.into(),
+                    ..Default::default()
+                };
+                for row in rows {
+                    let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
+                    f(win, HWND(src as _), 2, &p, dev.as_raw(), &mut v, &mut id).ok()?;
+                    flight.ids.push(id);
+                    if v.is_null() {
+                        return Err(Error::from(E_FAIL));
+                    }
+                    let v: IDCompositionVisual2 = IUnknown::from_raw(v).cast()?;
+                    // A little more than its lines, so that no gap shows between two rows.
+                    let clip = dev.CreateRectangleClip()?;
+                    clip.SetLeft2(0.0)?;
+                    clip.SetRight2(w)?;
+                    clip.SetTop2(row.lines.0 - 0.5)?;
+                    clip.SetBottom2(row.lines.1 + 0.5)?;
+                    let stretch = dev.CreateScaleTransform()?;
+                    stretch.SetScaleX(&way(&row.wide)?)?;
+                    stretch.SetScaleY(&way(&row.tall)?)?;
+                    let shift = dev.CreateTranslateTransform()?;
+                    shift.SetOffsetX(&way(&row.left)?)?;
+                    shift.SetOffsetY(&way(&row.top)?)?;
+                    let both = dev.CreateTransformGroup(&[Some(stretch.cast()?), Some(shift.cast()?)])?;
+                    let page = dev.CreateVisual()?;
+                    page.SetTransform(&both)?;
+                    page.SetClip(&clip)?;
+                    page.AddVisual(&v, false, None)?;
+                    host.AddVisual(&page, true, None)?;
+                    flight.rows.push(page);
+                }
+                dev.Commit()
+            }
+        })();
+        self.flight = Some(flight);
+        if made.is_err() {
+            self.land();
+        }
+        made.is_ok()
+    }
+    /// Take the rows away once they are where they were going. Returns when that is, while they are on their way.
+    pub fn landed(&mut self, now: std::time::Instant) -> Option<std::time::Instant> {
+        let until = self.flight.as_ref()?.until;
+        if now < until {
+            return Some(until);
+        }
+        self.land();
+        None
+    }
+    fn land(&mut self) {
+        let Some(f) = self.flight.take() else { return };
+        unsafe {
+            for id in f.ids {
+                let _ = DwmUnregisterThumbnail(id);
+            }
+            if let Some(t) = &self.tree {
+                for v in &f.rows {
+                    let _ = t.host.RemoveVisual(v);
+                }
+                let _ = t.dev.Commit();
+            }
         }
     }
     /// Take away those that are not wanted like this any more, at once. The rest stays as it is.

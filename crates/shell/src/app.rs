@@ -219,6 +219,10 @@ pub struct App {
     pub revealed: Option<isize>,
     /// The corner the pointer is in, once what it does there has happened. Once per visit.
     pub cornered: Option<(isize, usize)>,
+    /// Windows that were minimised a moment ago and whose picture has not set out yet.
+    genies: Vec<isize>,
+    /// Whether Windows moved windows itself before we took that over. `None` while we have not.
+    animated: Option<bool>,
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -358,6 +362,8 @@ impl App {
             reached: vec![],
             revealed: None,
             cornered: None,
+            genies: vec![],
+            animated: None,
             game: false,
             visible: true,
             listening: None,
@@ -399,6 +405,7 @@ impl App {
         a.wallpaper();
         a.power();
         a.look_in_bin();
+        a.own_animation(true);
         let now = Instant::now();
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
@@ -483,6 +490,13 @@ impl App {
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
+        }
+        for win in std::mem::take(&mut self.genies) {
+            let Some(was) = wins::resting(win) else { continue };
+            let (x, y) = (was.0 + was.2 / 2, was.1 + was.3 / 2);
+            if let Some(s) = self.screens.iter_mut().find(|s| x >= s.m.x && x < s.m.x + s.m.w && y >= s.m.y && y < s.m.y + s.m.h) {
+                s.genie(&self.st, win, was);
+            }
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -1042,6 +1056,13 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+            Msg::Windows(wins::Change::Minimised(h)) => {
+                if st.cfg.look.genie && !self.motion.reduced && !self.game {
+                    // At once, so that its place on the bar is there for it to go to.
+                    self.genies.push(h);
+                    self.windows();
+                }
+            }
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
                 if self.game {
@@ -1310,10 +1331,30 @@ impl App {
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
+    /// While windows go to the bar our way, Windows does not also move them its own way. Put back when that ends.
+    pub fn own_animation(&mut self, here: bool) {
+        let ours = here && self.st.cfg.look.genie && !self.run.trial;
+        match (ours, self.animated) {
+            (true, None) => {
+                let was = util::window_animation();
+                if was {
+                    util::set_window_animation(false);
+                }
+                self.animated = Some(was);
+            }
+            (false, Some(was)) => {
+                if was {
+                    util::set_window_animation(true);
+                }
+                self.animated = None;
+            }
+            _ => {}
+        }
+    }
     /// Icons are loaded as large as the largest place they are drawn in.
     fn icon_size(&mut self) {
         let scale = self.screens.iter().map(|s| s.scale).fold(1.0, f32::max);
-        let large = self.st.cfg.search.launchpad.then_some((crate::views::start::BIG_ICON * scale).ceil() as i32).unwrap_or(0);
+        let large = if self.st.cfg.search.launchpad { (crate::views::start::BIG_ICON * scale).ceil() as i32 } else { 0 };
         let px = [64, 96, 128, 192].into_iter().find(|p| *p >= large && (*p > 64 || scale <= 1.55)).unwrap_or(256);
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -1379,6 +1420,7 @@ impl App {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
+                self.own_animation(false);
                 taskbar::give_back(Duration::ZERO);
             }
         }
@@ -2299,6 +2341,9 @@ impl App {
         if now.search.launchpad != was.search.launchpad {
             self.icon_size();
         }
+        if now.look.genie != was.look.genie {
+            self.own_animation(true);
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -2417,6 +2462,7 @@ impl App {
         keys::stop();
         tray::stop();
         self.screens.clear();
+        self.own_animation(false);
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));
         }

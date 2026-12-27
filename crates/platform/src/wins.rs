@@ -213,6 +213,25 @@ pub fn activate(h: isize) {
     }
     front(h);
 }
+/// Where a minimised window was and will be again, on the desktop in pixels: `x, y, width, height`.
+pub fn resting(h: isize) -> Option<(i32, i32, i32, i32)> {
+    unsafe {
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(hwnd(h), &mut p).ok()?;
+        let r = p.rcNormalPosition;
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() {
+            return None;
+        }
+        let (w, full) = (m.rcWork, m.rcMonitor);
+        if p.flags.contains(WPF_RESTORETOMAXIMIZED) {
+            // It filled what the bars leave of its screen.
+            return Some((w.left, w.top, w.right - w.left, w.bottom - w.top));
+        }
+        // The place is counted from where the room for windows begins, not from the corner of the screen.
+        Some((r.left + w.left - full.left, r.top + w.top - full.top, r.right - r.left, r.bottom - r.top))
+    }
+}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     // Bring its open dialog, if there is one.
@@ -535,6 +554,8 @@ pub enum Change {
     Taskbar,
     /// A window like the one Windows shows the volume in; which one.
     Bubble(isize),
+    /// This window is being minimised right now. The list changes as well, and says so itself.
+    Minimised(isize),
 }
 
 /// Report `Change::Moved` as well.
@@ -562,6 +583,10 @@ pub fn watch(post: Post<Change>) {
             }
             // It may be on another screen now, which changes the list.
             EVENT_SYSTEM_MOVESIZEEND => Change::List,
+            EVENT_SYSTEM_MINIMIZESTART => {
+                tell(Change::Minimised(id(h)));
+                Change::List
+            }
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {

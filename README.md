@@ -51,6 +51,8 @@ of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on 
 its file is, or uninstalls it. *Settings → Search → Start fills the screen* makes Start a grid of every app in large icons, like
 Launchpad on a Mac; typing still searches.
 
+*Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac.
+
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,

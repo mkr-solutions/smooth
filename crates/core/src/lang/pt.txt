@@ -603,3 +603,5 @@ Minimised windows as pictures = Janelas minimizadas como imagens
 They wait next to the folders, and a click brings one back = Esperam ao lado das pastas e um clique traz uma de volta
 Start fills the screen = Iniciar ocupa o ecrã
 Every app as a large icon; typing still searches = Cada app como um ícone grande; escrever continua a pesquisar
+Genie when minimising = Génio ao minimizar
+Into its place on the bar. Windows does not animate it meanwhile = Para o seu lugar na barra. O Windows não a anima entretanto

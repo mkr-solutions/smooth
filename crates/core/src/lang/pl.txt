@@ -599,3 +599,5 @@ Minimised windows as pictures = Zminimalizowane okna jako obrazki
 They wait next to the folders, and a click brings one back = Czekają obok folderów, a kliknięcie przywraca okno
 Start fills the screen = Start na cały ekran
 Every app as a large icon; typing still searches = Każda aplikacja jako duża ikona; pisanie nadal wyszukuje
+Genie when minimising = Dżin przy minimalizacji
+Into its place on the bar. Windows does not animate it meanwhile = Na swoje miejsce na pasku. Windows w tym czasie go nie animuje
