@@ -678,11 +678,19 @@ impl Overlay {
         let panels = [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k))));
         panels.chain(self.bar_pictures()).collect()
     }
-    /// A window was minimised: its picture goes from where it was into its place on the bar. `was`: there, on the desktop.
-    pub fn genie(&mut self, st: &State, win: isize, was: (i32, i32, i32, i32)) {
+    /// The window whose picture was on its way is there itself now.
+    pub fn genie_over(&mut self) {
+        self.thumbs.land();
+    }
+    /// How large the picture of a window is.
+    pub fn picture_size(&self, win: isize) -> Option<(f32, f32)> {
+        self.thumbs.source_size(win)
+    }
+    /// A window was minimised: its picture goes from where it was into its place on the bar; `back`: it comes out of it
+    /// again. `was`: where it was on the desktop. `false` if nothing is shown.
+    pub fn genie(&mut self, st: &State, win: isize, was: (i32, i32, i32, i32), size: (f32, f32), back: bool) -> bool {
         use smooth_core::genie;
         let k = self.scale;
-        let Some(size) = self.thumbs.source_size(win) else { return };
         // The picture is the window without the edge that only the mouse can feel, so it is centred on where the window was.
         let centre = (was.0 as f32 + was.2 as f32 / 2.0 - self.m.x as f32, was.1 as f32 + was.3 as f32 / 2.0 - self.m.y as f32);
         let from = rect(centre.0 - size.0 / 2.0, centre.1 - size.1 / 2.0, size.0, size.1);
@@ -698,13 +706,28 @@ impl Overlay {
         let edge = rect(self.m.w as f32 / 2.0 - 20.0 * k, if bottom { self.m.h as f32 - 30.0 * k } else { 4.0 * k }, 40.0 * k, 26.0 * k);
         let to = self.bar_pictures().into_iter().find(|p| p.0 == win).map(|p| p.1).or_else(button).unwrap_or(edge);
         let way = |c: genie::Curve| smooth_compose::thumbs::Way { pieces: c.pieces, end: c.end };
-        let rows: Vec<_> =
-            genie::plan(from, to, size).into_iter().map(|b| smooth_compose::thumbs::Row { lines: b.lines, wide: way(b.wide), tall: way(b.tall), left: way(b.left), top: way(b.top) }).collect();
-        if self.thumbs.fly(win, &rows, genie::TIME) {
+        let rows: Vec<_> = genie::plan(from, to, size, back)
+            .into_iter()
+            .map(|b| smooth_compose::thumbs::Row {
+                lines: b.lines,
+                tall: way(b.tall),
+                top: way(b.top),
+                slant: way(b.slant),
+                left: way(b.left),
+                spread: way(b.spread),
+                width: way(b.width),
+                wide: way(b.wide),
+                lean: way(b.lean),
+                shift: way(b.shift),
+            })
+            .collect();
+        let flies = self.thumbs.fly(win, &rows, genie::TIME);
+        if flies && !back {
             // Its picture on the bar waits for it to arrive.
             self.thumbs_for = self.wanted_pictures();
             self.thumbs_at = Some(Instant::now() + Duration::from_secs_f32(genie::TIME));
         }
+        flies
     }
     /// The pictures on islands that are on show and at rest as islands.
     fn bar_pictures(&self) -> Vec<(isize, Rect)> {

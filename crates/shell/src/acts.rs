@@ -164,7 +164,7 @@ impl App {
             }
             Act::Window(h) => {
                 self.make_way();
-                wins::activate(h);
+                self.bring(h);
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::CloseWindow(h) => {
@@ -521,12 +521,12 @@ impl App {
                 self.make_way();
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
-                wins::activate(*w.last().unwrap());
+                self.bring(*w.last().unwrap());
             }
             None => {
                 self.make_way();
                 self.poke(id, Poke::Hop(STEP));
-                wins::activate(first);
+                self.bring(first);
             }
         }
     }
@@ -539,7 +539,7 @@ impl App {
         };
         self.make_way();
         self.poke(id, Poke::Hop(STEP));
-        wins::activate(w);
+        self.bring(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();

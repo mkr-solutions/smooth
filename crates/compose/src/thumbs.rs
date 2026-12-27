@@ -54,13 +54,22 @@ pub struct Way {
     /// When it is over, and what the value is then.
     pub end: (f32, f32),
 }
-/// One row of a picture on its way somewhere: which of its lines, and how wide and tall they are drawn, and where.
+/// One row of a picture on its way somewhere: which of its lines, and where they are drawn. It is drawn inside two
+/// frames, one for each of its sides, which may slant. `y` is counted in lines from the first line of the row.
 pub struct Row {
     pub lines: (f32, f32),
-    pub wide: Way,
+    /// The outer frame: its `(x, y)` is in the window at `(x + y·slant + left, y·tall + top)`; it shows `x ≥ 0`.
     pub tall: Way,
-    pub left: Way,
     pub top: Way,
+    pub slant: Way,
+    pub left: Way,
+    /// The inner frame: its `(x, y)` is in the outer one at `(x + y·spread + width, y)`; it shows `x ≤ 0`.
+    pub spread: Way,
+    pub width: Way,
+    /// The picture: its `(x, y)` is in the inner frame at `(x·wide + y·lean + shift, y)`.
+    pub wide: Way,
+    pub lean: Way,
+    pub shift: Way,
 }
 /// A picture in rows that the compositor moves by itself.
 struct Flight {
@@ -213,16 +222,19 @@ impl Thumbs {
                     Ok(a)
                 };
                 const ENABLE_3D: u32 = 0x400_0000;
-                let whole = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
-                let p = DWM_THUMBNAIL_PROPERTIES {
-                    dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
-                    rcDestination: whole,
-                    rcSource: whole,
-                    opacity: 255,
-                    fVisible: true.into(),
-                    ..Default::default()
-                };
                 for row in rows {
+                    // Each takes only its own lines of the picture: the window manager draws all of what a picture is of,
+                    // however little of it is let through, and a whole window some hundred times over is too much for it.
+                    // One line more than its own, so that no gap shows between two rows.
+                    let (first, last) = (row.lines.0.round() as i32, (row.lines.1.round() as i32 + 1).min(h as i32));
+                    let p = DWM_THUMBNAIL_PROPERTIES {
+                        dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
+                        rcDestination: RECT { left: 0, top: 0, right: w as i32, bottom: last - first },
+                        rcSource: RECT { left: 0, top: first, right: w as i32, bottom: last },
+                        opacity: 255,
+                        fVisible: true.into(),
+                        ..Default::default()
+                    };
                     let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
                     f(win, HWND(src as _), 2, &p, dev.as_raw(), &mut v, &mut id).ok()?;
                     flight.ids.push(id);
@@ -230,25 +242,40 @@ impl Thumbs {
                         return Err(Error::from(E_FAIL));
                     }
                     let v: IDCompositionVisual2 = IUnknown::from_raw(v).cast()?;
-                    // A little more than its lines, so that no gap shows between two rows.
-                    let clip = dev.CreateRectangleClip()?;
-                    clip.SetLeft2(0.0)?;
-                    clip.SetRight2(w)?;
-                    clip.SetTop2(row.lines.0 - 0.5)?;
-                    clip.SetBottom2(row.lines.1 + 0.5)?;
-                    let stretch = dev.CreateScaleTransform()?;
-                    stretch.SetScaleX(&way(&row.wide)?)?;
-                    stretch.SetScaleY(&way(&row.tall)?)?;
-                    let shift = dev.CreateTranslateTransform()?;
-                    shift.SetOffsetX(&way(&row.left)?)?;
-                    shift.SetOffsetY(&way(&row.top)?)?;
-                    let both = dev.CreateTransformGroup(&[Some(stretch.cast()?), Some(shift.cast()?)])?;
-                    let page = dev.CreateVisual()?;
-                    page.SetTransform(&both)?;
-                    page.SetClip(&clip)?;
-                    page.AddVisual(&v, false, None)?;
-                    host.AddVisual(&page, true, None)?;
-                    flight.rows.push(page);
+                    // What is in a frame at `(x, y)` is drawn at `(x·wide + y·lean + across, y·tall + down)`, and of that
+                    // only what is between `from` and `to` across and within the lines of the row.
+                    let frame = |wide: Option<&Way>, lean: &Way, across: &Way, down: Option<(&Way, &Way)>, (from, to): (f32, f32)| -> Result<IDCompositionVisual2> {
+                        let m = dev.CreateMatrixTransform()?;
+                        if let Some(wide) = wide {
+                            m.SetMatrixElement(0, 0, &way(wide)?)?;
+                        }
+                        m.SetMatrixElement(1, 0, &way(lean)?)?;
+                        m.SetMatrixElement(2, 0, &way(across)?)?;
+                        if let Some((tall, top)) = down {
+                            m.SetMatrixElement(1, 1, &way(tall)?)?;
+                            m.SetMatrixElement(2, 1, &way(top)?)?;
+                        }
+                        let f = dev.CreateVisual()?;
+                        f.SetTransform(&m)?;
+                        if from < to {
+                            let clip = dev.CreateRectangleClip()?;
+                            clip.SetLeft2(from)?;
+                            clip.SetRight2(to)?;
+                            clip.SetTop2(0.0)?;
+                            clip.SetBottom2((last - first) as f32)?;
+                            f.SetClip(&clip)?;
+                        }
+                        Ok(f)
+                    };
+                    const FAR: f32 = 100_000.0;
+                    let outer = frame(None, &row.slant, &row.left, Some((&row.tall, &row.top)), (0.0, FAR))?;
+                    let inner = frame(None, &row.spread, &row.width, None, (-FAR, 0.0))?;
+                    let picture = frame(Some(&row.wide), &row.lean, &row.shift, None, (0.0, 0.0))?;
+                    picture.AddVisual(&v, false, None)?;
+                    inner.AddVisual(&picture, false, None)?;
+                    outer.AddVisual(&inner, false, None)?;
+                    host.AddVisual(&outer, true, None)?;
+                    flight.rows.push(outer);
                 }
                 dev.Commit()
             }
@@ -268,7 +295,8 @@ impl Thumbs {
         self.land();
         None
     }
-    fn land(&mut self) {
+    /// Take the rows away now, wherever they are.
+    pub fn land(&mut self) {
         let Some(f) = self.flight.take() else { return };
         unsafe {
             for id in f.ids {

@@ -61,6 +61,8 @@ pub enum Tick {
     Reveal,
     /// The pointer has been in a corner of the screen for a while.
     Corner,
+    /// A window that comes out of the bar is where it belongs.
+    Back,
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Icons of what is being started hop again.
@@ -221,6 +223,8 @@ pub struct App {
     pub cornered: Option<(isize, usize)>,
     /// Windows that were minimised a moment ago and whose picture has not set out yet.
     genies: Vec<isize>,
+    /// The window whose picture is on its way out of the bar, to be brought back when it is there.
+    back: Option<isize>,
     /// Whether Windows moved windows itself before we took that over. `None` while we have not.
     animated: Option<bool>,
     pub game: bool,
@@ -363,6 +367,7 @@ impl App {
             revealed: None,
             cornered: None,
             genies: vec![],
+            back: None,
             animated: None,
             game: false,
             visible: true,
@@ -492,11 +497,7 @@ impl App {
             self.refresh(dirty);
         }
         for win in std::mem::take(&mut self.genies) {
-            let Some(was) = wins::resting(win) else { continue };
-            let (x, y) = (was.0 + was.2 / 2, was.1 + was.3 / 2);
-            if let Some(s) = self.screens.iter_mut().find(|s| x >= s.m.x && x < s.m.x + s.m.w && y >= s.m.y && y < s.m.y + s.m.h) {
-                s.genie(&self.st, win, was);
-            }
+            self.fly(win, false);
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -690,6 +691,7 @@ impl App {
                 }
             }
             Tick::Corner => self.corner(),
+            Tick::Back => self.arrive(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
@@ -1057,7 +1059,7 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Minimised(h)) => {
-                if st.cfg.look.genie && !self.motion.reduced && !self.game {
+                if self.genie() {
                     // At once, so that its place on the bar is there for it to go to.
                     self.genies.push(h);
                     self.windows();
@@ -1331,6 +1333,38 @@ impl App {
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
+    fn genie(&self) -> bool {
+        self.st.cfg.look.genie && !self.motion.reduced && !self.game
+    }
+    /// The picture of a window goes into its place on the bar, or `back` out of it.
+    fn fly(&mut self, win: isize, back: bool) -> bool {
+        let Some(size) = self.screens.first().and_then(|s| s.picture_size(win)) else { return false };
+        let Some(was) = wins::resting(win, Some((size.0 as i32, size.1 as i32))) else { return false };
+        let (x, y) = (was.0 + was.2 / 2, was.1 + was.3 / 2);
+        let Some(s) = self.screens.iter_mut().find(|s| x >= s.m.x && x < s.m.x + s.m.w && y >= s.m.y && y < s.m.y + s.m.h) else { return false };
+        s.genie(&self.st, win, was, size, back)
+    }
+    /// Bring a window to the front. One that is minimised comes out of the bar the way it went into it.
+    pub fn bring(&mut self, win: isize) {
+        self.arrive();
+        if self.genie() && self.st.wins.iter().any(|w| w.hwnd == win && w.minimized) && self.fly(win, true) {
+            self.back = Some(win);
+            self.after(Tick::Back, (smooth_core::genie::TIME * 1000.0) as u64 - 10);
+        } else {
+            wins::activate(win);
+        }
+    }
+    /// The window that is on its way out of the bar is there now.
+    fn arrive(&mut self) {
+        self.cancel(Tick::Back);
+        if let Some(win) = self.back.take() {
+            wins::activate(win);
+            // While a picture of it is on show, a window that comes back stays dark, and so does the picture.
+            for s in &mut self.screens {
+                s.genie_over();
+            }
+        }
+    }
     /// While windows go to the bar our way, Windows does not also move them its own way. Put back when that ends.
     pub fn own_animation(&mut self, here: bool) {
         let ours = here && self.st.cfg.look.genie && !self.run.trial;
@@ -1477,6 +1511,7 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::REST.store(c.look.genie, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         // A bar up there is in the way of every title bar, so it always has its strip.
         let top = (c.bar.island_space || c.bar.top_bar) && self.st.docked() && c.general.replace_taskbar && !self.run.trial;

@@ -214,7 +214,13 @@ pub fn activate(h: isize) {
     front(h);
 }
 /// Where a minimised window was and will be again, on the desktop in pixels: `x, y, width, height`.
-pub fn resting(h: isize) -> Option<(i32, i32, i32, i32)> {
+/// `size`: how large its picture is, which tells whether what was remembered of it is still true.
+pub fn resting(h: isize, size: Option<(i32, i32)>) -> Option<(i32, i32, i32, i32)> {
+    let fits = |r: &(i32, i32, i32, i32)| size.is_none_or(|s| (r.2 - s.0).abs() <= 48 && (r.3 - s.1).abs() <= 48);
+    // Where it was seen last is right also for one that fills half the screen, which Windows does not tell.
+    if let Some(r) = RESTS.lock().ok().and_then(|all| all.iter().find(|x| x.0 == h).map(|x| x.1)).filter(fits) {
+        return Some(r);
+    }
     unsafe {
         let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
         GetWindowPlacement(hwnd(h), &mut p).ok()?;
@@ -224,7 +230,7 @@ pub fn resting(h: isize) -> Option<(i32, i32, i32, i32)> {
             return None;
         }
         let (w, full) = (m.rcWork, m.rcMonitor);
-        if p.flags.contains(WPF_RESTORETOMAXIMIZED) {
+        if p.showCmd == SW_SHOWMAXIMIZED.0 as u32 || p.flags.contains(WPF_RESTORETOMAXIMIZED) {
             // It filled what the bars leave of its screen.
             return Some((w.left, w.top, w.right - w.left, w.bottom - w.top));
         }
@@ -560,6 +566,36 @@ pub enum Change {
 
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
+/// Remember where windows are, so that it is known where one was that has been minimised: see `resting`.
+pub static REST: AtomicBool = AtomicBool::new(false);
+/// A window and where it is: left, top, right, bottom.
+type Rest = (isize, (i32, i32, i32, i32));
+static RESTS: std::sync::Mutex<Vec<Rest>> = std::sync::Mutex::new(Vec::new());
+/// This window is where it is now, unless it is put away.
+fn note(h: HWND) {
+    if !REST.load(Relaxed) {
+        return;
+    }
+    unsafe {
+        if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+            return;
+        }
+        let mut q = RECT::default();
+        if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(h, &mut q).is_err() {
+            return;
+        }
+        // On its way to where minimised windows are it is not anywhere to remember.
+        if q.left <= -30000 || q.right <= q.left {
+            return;
+        }
+        let Ok(mut all) = RESTS.lock() else { return };
+        all.retain(|x| x.0 != id(h));
+        if all.len() >= 128 {
+            all.remove(0);
+        }
+        all.push((id(h), (q.left, q.top, q.right - q.left, q.bottom - q.top)));
+    }
+}
 /// While a window is dragged it moves with every step of the mouse; this often is enough.
 const MOVES: Duration = Duration::from_millis(50);
 
@@ -579,17 +615,26 @@ pub fn watch(post: Post<Change>) {
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
                 follow(h);
+                note(h);
                 Change::Foreground
             }
             // It may be on another screen now, which changes the list.
-            EVENT_SYSTEM_MOVESIZEEND => Change::List,
+            EVENT_SYSTEM_MOVESIZEEND => {
+                note(h);
+                Change::List
+            }
             EVENT_SYSTEM_MINIMIZESTART => {
+                note(h);
                 tell(Change::Minimised(id(h)));
                 Change::List
             }
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
-                if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
+                if unsafe { GetAncestor(h, GA_ROOT) } != h {
+                    return;
+                }
+                note(h);
+                if !FOLLOW.load(Relaxed) || MOVED.get().is_some_and(|t| now - t < MOVES) {
                     return;
                 }
                 MOVED.set(Some(now));
@@ -626,7 +671,7 @@ pub fn watch(post: Post<Change>) {
             if let Some(old) = FOLLOWED.take() {
                 let _ = UnhookWinEvent(old);
             }
-            if FOLLOW.load(Relaxed) {
+            if FOLLOW.load(Relaxed) || REST.load(Relaxed) {
                 let thread = GetWindowThreadProcessId(h, None);
                 if thread != 0 {
                     let e = EVENT_OBJECT_LOCATIONCHANGE;

@@ -289,11 +289,19 @@ when the setting changes.
 minimised windows have pictures, else into the icon of its app. Windows cannot be told where to (a shell that is not Explorer is never
 asked for that place), so its own animation is switched off for as long as Smooth runs, without writing that down
 (`util::set_window_animation`, `App::own_animation`), and Smooth draws the way itself. The window manager still has the picture of a
-window that is minimised; `Thumbs::fly` takes it `genie::ROWS` times, each time cut to one row, and gives every row its own way.
-`core/genie.rs` knows the way: first the sides bend towards the place, then the rows slide between them into it (`strip`), and for
-the compositor that is written as curves in pieces (`curve`, `plan`), so that nothing of ours runs while the picture moves.
-`EVENT_SYSTEM_MINIMIZESTART` says when; the list of windows is read at once, so that the place on the bar is there to go to.
-Not in a game, and not when Windows is set to do without animations. Bringing a window back and maximising it have no animation meanwhile.
+window that is minimised; `Thumbs::fly` takes it in rows of `genie::ROW` lines, and gives every row its own way. A row is a picture
+of its own lines only (`rcSource`): the window manager draws the whole source for each picture it is asked for, and a hundred pictures
+of a window that fills the screen stood still for half a second. `core/genie.rs` knows the way (`line`): first the sides bend towards
+the place, then the lines slide between them into it. A row is drawn inside two frames that slant, one for each side (`Band`,
+`Thumbs::Row`), so the sides of the funnel are lines without steps, and for the compositor all of it is written as curves in pieces
+(`curve`, `plan`), so that nothing of ours runs while the picture moves. `EVENT_SYSTEM_MINIMIZESTART` says when; the list of windows
+is read at once, so that the place on the bar is there to go to. Where the window was is remembered while it is there
+(`wins::resting`): once it is minimised nobody says where a maximised or snapped window had been.
+
+A window that is brought back from the bar comes the same way in reverse (`App::bring`, `plan` with `back`), and is shown in the
+moment the picture arrives (`App::arrive`); the picture is taken away in that same moment, because the picture of a window that is
+just being shown is dark. Between the two there is as long as a window takes to show itself, a tenth of a second.
+Not in a game, and not when Windows is set to do without animations. Maximising has no animation meanwhile.
 
 ## Moving windows
 
