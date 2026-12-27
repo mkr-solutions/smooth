@@ -2,8 +2,9 @@
 
 /// `comma`: the user writes decimals with one, so `1,500` is one and a half. Everybody else means fifteen hundred.
 pub fn eval(src: &str, comma: bool) -> Option<f64> {
-    let s = src.trim().trim_end_matches('=');
-    let s = if comma { s.to_string() } else { ungroup(s) };
+    // `Sqrt(16)`, `PI*2` and `15% OF 80` are what they are in small letters.
+    let s = src.trim().trim_end_matches('=').to_lowercase();
+    let s = if comma { s } else { ungroup(&s) };
     let s = s.replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
     if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") {
         return None;
@@ -185,6 +186,9 @@ mod tests {
         ok("0.1+0.2", "0.3");
         ok("sqrt(2)*10", "14.1421356237");
         ok("2(3)", "6");
+        ok("Sqrt(16)", "4");
+        ok("PI*2", "6.2831853072");
+        ok("15% OF 80", "12");
         for bad in ["42", "disc", "3+", "1/0", "c++", "2026-", "x64"] {
             assert_eq!(eval(bad, false), None, "{bad}");
         }
