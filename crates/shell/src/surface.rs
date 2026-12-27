@@ -139,7 +139,7 @@ impl Body {
                     kids.InsertAtTop(&f.visual)?;
                     self.ring = Some(f);
                 }
-                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow(), Duration::ZERO)?;
+                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow().filter(|_| glides(self.out.thumbs.len())), Duration::ZERO)?;
             }
             None => {
                 if let Some(f) = self.ring.take() {
@@ -376,7 +376,7 @@ impl Page {
                     kids.InsertAtTop(&f.visual)?;
                     self.ring = Some(f);
                 }
-                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow(), Duration::ZERO)?;
+                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.follow().filter(|_| glides(self.out.thumbs.len())), Duration::ZERO)?;
             }
             None => {
                 if let Some(f) = self.ring.take() {
@@ -907,9 +907,20 @@ impl Surface {
     }
 }
 
+/// Whether the frame around what is chosen glides to its new place. Not among live pictures of windows: the window
+/// manager draws those above everything of ours, and on its way the frame would pass behind them.
+fn glides(pictures: usize) -> bool {
+    pictures == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_frame_jumps_where_windows_are_pictured() {
+        assert!(glides(0), "in a list of our own drawing it glides");
+        assert!(!glides(1) && !glides(12));
+    }
     #[test]
     fn strips_meet_without_sharing_a_pixel() {
         for screen in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 3.0] {
