@@ -185,6 +185,18 @@ The bar reserves its strip as an ordinary app bar, so maximised windows end abov
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
+The menu of an app begins with the files it opened last (`apps::files_of`: the list Windows keeps for the jump list of that app,
+which is empty where *Show recently opened items* is off). They are asked for when the menu opens and arrive a moment later, so
+they stand at the end of the menu that is away from the bar, and the rows that were there do not move under the pointer. A file is
+opened with that app and not with the one Windows would choose (`apps::open_in`: a packaged app is activated for the file, any
+other is started with the file after its own arguments, `core::tasks::with_file`). Files dropped on an app open the same way, and
+folders still go on the bar. While something is held over an app with windows, its window comes forward after a moment
+(`Tick::Spring`), to drop it into.
+
+*Keep the last apps* leaves up to three apps that were closed at the end of the bar (`core::tasks::linger`): an app that loses its
+last window and is not pinned is remembered, the oldest goes when there are too many, and one that is opened again or pinned is an
+ordinary app again. They are not saved: after a restart the bar begins without them.
+
 ## Folders of apps
 
 A folder is a name and a list of apps in the settings (`bar.app_folders`); an app is in one at most. Where it stands on the bar, and the

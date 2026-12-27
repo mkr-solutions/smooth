@@ -655,6 +655,8 @@ pub struct Bar {
     pub app_folders: Vec<AppFolder>,
     /// They open in a panel of their own.
     pub folders: Vec<Folder>,
+    /// The apps that were closed last stay at the end of the others for a while.
+    pub recent_apps: bool,
 }
 
 /// Where its apps are on the bar, and in which order, is up to the order of all apps.
@@ -962,6 +964,7 @@ impl Default for Bar {
             tray_pins: vec![],
             app_folders: vec![],
             folders: vec![],
+            recent_apps: false,
         }
     }
 }

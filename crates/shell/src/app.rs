@@ -60,6 +60,8 @@ pub enum Tick {
     Level,
     /// An app has been held over another one for a while.
     Onto,
+    /// Something from another program has been held over an app for a while.
+    Spring,
     Reveal,
     /// The pointer has been in a corner of the screen for a while.
     Corner,
@@ -273,6 +275,8 @@ pub struct App {
     pins_were: Vec<String>,
     /// The windows that were in front, the last one first.
     pub recent: Vec<isize>,
+    /// The app that something from another program is held over, and whether its window has come forward for it.
+    pub sprung: Option<(String, bool)>,
     quit: bool,
 }
 
@@ -408,6 +412,7 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             recent: vec![],
+            sprung: None,
             quit: false,
         };
         a.tidy();
@@ -693,6 +698,7 @@ impl App {
             Tick::Land => self.land(),
             Tick::Level => self.level(),
             Tick::Onto => self.held_over(),
+            Tick::Spring => self.spring(),
             Tick::Windows => {
                 self.windows();
                 self.dress_windows();
@@ -1219,6 +1225,17 @@ impl App {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
             }
+            Msg::FilesOf(id, v) => {
+                let new = Some((id, v));
+                if st.files_of != new {
+                    st.files_of = new;
+                    self.dirty |= topic::VIEW;
+                }
+            }
+            Msg::OpenIn(id, files) => {
+                let at = self.keyboard();
+                self.act(Act::OpenIn(id, files), at);
+            }
             Msg::Profiles(v) => {
                 st.profiles = v;
                 self.refresh_search();
@@ -1670,7 +1687,9 @@ impl App {
             smooth_core::tasks::pins_first(&mut st.order, &pins);
             self.pins_were.clone_from(&pins);
         }
-        let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
+        let room = if st.cfg.bar.recent_apps { 3 } else { 0 };
+        smooth_core::tasks::linger(&mut st.lingering, &st.tasks, &pins, &pairs, room, |id| st.apps.iter().any(|a| a.id == id));
+        let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps, &st.lingering);
         smooth_core::tasks::gather(&mut st.order, &st.cfg.bar.app_folders);
         for id in owner.values() {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {

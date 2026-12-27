@@ -449,6 +449,75 @@ pub fn recent(max: usize) -> Vec<(String, String)> {
     }
     out
 }
+/// The files a program opened last, newest first: name and full path. Windows keeps that list for the menu of the
+/// program's button on its own taskbar, under the name the program is known by there.
+pub fn files_of(id: &str, max: usize) -> Vec<(String, String)> {
+    let read = || -> Result<Vec<(String, String)>> {
+        unsafe {
+            let lists: IApplicationDocumentLists = CoCreateInstance(&ApplicationDocumentLists, None, CLSCTX_INPROC_SERVER)?;
+            lists.SetAppID(&HSTRING::from(id))?;
+            // More than are wanted: some of them are gone by now.
+            let all: Common::IObjectArray = lists.GetList(ADLT_RECENT, max as u32 * 3)?;
+            let mut out: Vec<(String, String)> = vec![];
+            for n in 0..all.GetCount()? {
+                // What is not a file is a command of the program's own, which is not ours to run.
+                let Ok(i) = all.GetAt::<IShellItem>(n) else { continue };
+                let Ok(t) = i.GetDisplayName(SIGDN_FILESYSPATH).map(take) else { continue };
+                let path = Path::new(&t);
+                // Do not wake a sleeping network share just to list it.
+                if !t.starts_with("\\\\") && path.exists() && !out.iter().any(|o| o.1 == t) {
+                    out.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), t));
+                }
+                if out.len() == max {
+                    break;
+                }
+            }
+            Ok(out)
+        }
+    };
+    if id.is_empty() || id.starts_with("steam:") {
+        return vec![];
+    }
+    read().unwrap_or_default()
+}
+/// Open a file in the program the user chose for it, which need not be the one Windows would take.
+pub fn open_in(id: &str, path: &str) -> bool {
+    if id.starts_with("steam:") {
+        return false;
+    }
+    if id.contains('!') {
+        return packaged(id, path).is_ok();
+    }
+    let (mut target, args) = behind(id);
+    if target.is_empty() && id.contains(":\\") {
+        target = id.to_string();
+    }
+    !target.is_empty() && crate::util::run(&target, &smooth_core::tasks::with_file(&args, path), false)
+}
+/// A packaged app takes a file in one of two ways. Most of them are ordinary programs in a package, and are among
+/// those that Windows offers to open the file with: that one is asked to. The others are activated for the file.
+fn packaged(id: &str, path: &str) -> Result<()> {
+    unsafe {
+        let file = item(path)?;
+        let kind = Path::new(path).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        if let Ok(all) = SHAssocEnumHandlers(&HSTRING::from(kind), ASSOC_FILTER_NONE) {
+            loop {
+                let (mut one, mut got) = ([None], 0);
+                if all.Next(&mut one, Some(&mut got)).is_err() || got == 0 {
+                    break;
+                }
+                let Some(h) = one[0].take() else { break };
+                if smooth_core::tasks::in_package(id, &h.GetName().map(take).unwrap_or_default()) {
+                    let files: IDataObject = file.BindToHandler(None, &BHID_DataObject)?;
+                    return h.Invoke(&files);
+                }
+            }
+        }
+        let m: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
+        let one: IShellItemArray = SHCreateShellItemArrayFromShellItem(&file)?;
+        m.ActivateForFile(&HSTRING::from(id), &one, w!("open")).map(|_| ())
+    }
+}
 fn link_target(lnk: &str) -> Option<String> {
     unsafe {
         let i: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(lnk), None).ok()?;
@@ -618,6 +687,25 @@ mod tests {
             let _ = CloseHandle(stop);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// Looks at what is on this computer, and says only how much of it there is.
+    #[test]
+    #[ignore]
+    fn the_files_of_an_app_are_there() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let apps = installed();
+        let lists: Vec<_> = apps.iter().map(|a| files_of(&a.id, 5)).filter(|l| !l.is_empty()).collect();
+        println!("{} apps, {} of them with files, {} files", apps.len(), lists.len(), lists.iter().map(Vec::len).sum::<usize>());
+        assert!(lists.iter().flatten().all(|f| Path::new(&f.1).exists() && !f.0.is_empty()));
+        assert!(lists.iter().all(|l| l.len() <= 5));
+    }
+    /// Opens a program: `SMOOTH_OPEN_IN` is the app, `SMOOTH_OPEN_FILE` the file to give it.
+    #[test]
+    #[ignore]
+    fn a_file_opens_in_the_app_it_is_given_to() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let (Ok(id), Ok(file)) = (std::env::var("SMOOTH_OPEN_IN"), std::env::var("SMOOTH_OPEN_FILE")) else { return };
+        assert!(open_in(&id, &file));
     }
     #[test]
     fn a_shortcut_keeps_its_arguments() {

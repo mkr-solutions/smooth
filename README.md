@@ -100,10 +100,15 @@ or another language is [a small change](CONTRIBUTING.md#languages).
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
 | drag an app onto another one, or onto a folder | puts them in a folder. Drag an app out of the open folder to take it out again; right-click the folder to rename it or to take all apps out |
 | middle click on an app | new window by default. Turn on *Settings → Bar → Apps → Middle-click to close an app* to close all its windows instead |
+| drag a file onto an app | opens it with that app. Hold it there for a moment and the app's window comes forward, to drop it into |
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon to pin it, unpin it or end its program |
 
 Each of these can be handed back to Windows in the settings.
+
+The menu of an app on the bar begins with the files it opened last, where Windows keeps such a list (*Show recently opened items*
+in the settings of Windows), and can hide its windows or those of every other app. *Settings → Bar → Apps → Keep the last apps*
+leaves three apps that were closed at the end of the bar, until others take their place.
 
 Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and other panels above the bar without moving its icons.
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.

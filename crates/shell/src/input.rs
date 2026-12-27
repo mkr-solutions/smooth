@@ -1584,7 +1584,20 @@ impl App {
                 self.last = (sx, sy);
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
-                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
+                let hit = self.screens[n].hit(&self.st, x, y);
+                let on_pill = matches!(hit, Some((Slot::Bar(Island::Pill), _)));
+                // An app with windows brings one forward when something is held over it, as the taskbar of Windows does.
+                let over = hit.and_then(|(slot, place)| match &self.screens[n].spot(slot, place?)?.0.act {
+                    Act::App(id) if !self.st.windows_on(id, self.screens[n].m.id).is_empty() => Some(id.clone()),
+                    _ => None,
+                });
+                if over.as_ref() != self.sprung.as_ref().map(|s| &s.0) {
+                    self.sprung = over.map(|id| (id, false));
+                    match self.sprung {
+                        Some(_) => self.later(Tick::Spring, 700),
+                        None => self.cancel(Tick::Spring),
+                    }
+                }
                 // The pill is a place to put things down, whether or not the stash is on show: then it is a tray.
                 if on_pill && !self.st.bringing && self.panel().is_none_or(|w| *w == What::Home) {
                     self.st.bringing = true;
@@ -1597,11 +1610,17 @@ impl App {
                 }
                 self.cancel(Tick::Unhover);
             }
-            None => self.after(Tick::Unhover, 350),
+            None => {
+                self.sprung = None;
+                self.cancel(Tick::Spring);
+                self.after(Tick::Unhover, 350)
+            }
         }
     }
     pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        self.sprung = None;
+        self.cancel(Tick::Spring);
         let (x, y) = self.last;
         let on = self.index(h).and_then(|n| {
             let (x, y) = self.screens[n].desktop_point(x, y);
@@ -1611,12 +1630,20 @@ impl App {
             let (n, (slot, place)) = (a.index(h)?, on?);
             a.screens[n].spot(slot, place?).map(|(s, _)| s.pic.as_deref().is_some_and(|p| p.starts_with(crate::icons::BIN)))
         };
+        // The app it was dropped on, to open it.
+        let app = |a: &Self| {
+            let (n, (slot, place)) = (a.index(h)?, on?);
+            match &a.screens[n].spot(slot, place?)?.0.act {
+                Act::App(id) => Some(id.clone()),
+                _ => None,
+            }
+        };
         if !files.is_empty() && bin(self) == Some(true) {
             // Thrown away, and not kept.
             crate::jobs::bin(&self.link, crate::jobs::Bin::Take(files));
             return;
         } else if !files.is_empty() && matches!(on, Some((Slot::Bar(Island::Apps | Island::Folders), _))) {
-            crate::jobs::dropped(&self.link, files);
+            crate::jobs::dropped(&self.link, files, app(self));
         } else if !files.is_empty() {
             self.keep_dropped(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

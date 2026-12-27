@@ -55,6 +55,13 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.make_way();
                 }
+                if let Menu::App(id) = &m {
+                    // The files it opened last join the menu as soon as they are known.
+                    if self.st.files_of.as_ref().is_some_and(|f| f.0 != *id) {
+                        self.st.files_of = None;
+                    }
+                    jobs::files_of(&self.link, id.clone());
+                }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
@@ -147,6 +154,34 @@ impl App {
                 for h in self.windows_of(&id, at.monitor) {
                     wins::close(h);
                 }
+            }
+            Act::Away(id) => {
+                for h in self.shown_windows(&id, at.monitor) {
+                    wins::minimize(h);
+                }
+            }
+            Act::Others(id) => {
+                let others: Vec<isize> = self.st.tasks.iter().filter(|t| t.id != id).flat_map(|t| self.shown_windows(&t.id, at.monitor)).collect();
+                for h in others {
+                    wins::minimize(h);
+                }
+            }
+            Act::Forget(id) => {
+                self.st.lingering.retain(|k| *k != id);
+                self.after(Tick::Windows, 0);
+            }
+            Act::OpenIn(id, files) => {
+                self.expect();
+                self.make_way();
+                self.starts(&id);
+                util::thread("open", move || {
+                    for f in files {
+                        // A program that takes no file this way leaves it to whatever Windows opens it with.
+                        if !apps::open_in(&id, &f) {
+                            util::open(&f);
+                        }
+                    }
+                });
             }
             Act::EndTask(id) => {
                 let mut pids: Vec<u32> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.pid).collect();
@@ -519,6 +554,17 @@ impl App {
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
+    /// Those of them that are not minimised.
+    fn shown_windows(&self, id: &str, monitor: isize) -> Vec<isize> {
+        self.st.windows_on(id, monitor).iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect()
+    }
+    /// What is dragged from another program has been over an app long enough: its window comes forward, to be dropped on.
+    pub fn spring(&mut self) {
+        if let Some((id, false)) = self.sprung.clone() {
+            self.sprung = Some((id.clone(), true));
+            self.show(&id);
+        }
+    }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     /// Put an app in a folder, or in a new one, together with `mate` if there is one. Returns the folder.
     pub fn put_in(&mut self, app: &str, folder: Option<u32>, mate: Option<&str>) -> u32 {
@@ -582,7 +628,7 @@ impl App {
         }
     }
     /// A click on something an app said: bring it forward. Unlike a click on its icon, this never puts it away.
-    fn show(&mut self, id: &str) {
+    pub fn show(&mut self, id: &str) {
         // On whatever screen it is.
         let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
         let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {

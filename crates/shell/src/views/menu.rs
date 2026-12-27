@@ -39,6 +39,13 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let open = windows > 0;
             let game = id.starts_with("steam:");
             let mut v = vec![];
+            // The files it opened last. They are at the end that is away from the bar, so that the rest stays where it
+            // is when they arrive.
+            let mut files: Vec<_> = st.files_of.iter().filter(|f| f.0 == *id).flat_map(|f| &f.1).map(|(name, path)| i(g::FILE, name, Act::OpenIn(id.clone(), vec![path.clone()]))).collect();
+            if !files.is_empty() && st.cfg.bar.edge == smooth_core::config::Edge::Bottom {
+                v.append(&mut files);
+                v.push(None);
+            }
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -61,13 +68,27 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 None if st.cfg.bar.app_folders.is_empty() => i(g::FOLDER, tr("New folder"), Act::PutIn(id.clone(), None)),
                 None => i(g::FOLDER, tr("Put in a folder"), Act::Open(What::Menu(Menu::Into(id.clone())))),
             });
+            let shown = |t: &smooth_core::tasks::Task| st.windows_on(&t.id, monitor).iter().any(|w| !w.minimized);
             if open {
                 v.push(None);
+                if st.windows_on(id, monitor).iter().any(|w| !w.minimized) {
+                    v.push(i(g::DOWN, tr("Hide windows"), Act::Away(id.clone())));
+                }
+                if st.tasks.iter().any(|t| t.id != *id && shown(t)) {
+                    v.push(i(g::FOCUS, tr("Hide the others"), Act::Others(id.clone())));
+                }
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
                 // Explorer is also the desktop.
                 if !id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER) {
                     v.push(bad(g::STOP, tr("End task"), Act::EndTask(id.clone())));
                 }
+            } else if t.is_some_and(|t| t.lingers) {
+                v.push(None);
+                v.push(i(g::CLOSE, tr("Remove from the bar"), Act::Forget(id.clone())));
+            }
+            if !files.is_empty() {
+                v.push(None);
+                v.append(&mut files);
             }
             v
         }

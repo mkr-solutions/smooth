@@ -434,6 +434,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "menu-files" => {
+            let files = [
+                ("Shopping list.txt", r"C:\Users\me\Documents\Shopping list.txt"),
+                ("Ideas.md", r"C:\Users\me\Documents\Ideas.md"),
+                ("Minutes of Monday.txt", r"C:\Users\me\Desktop\Minutes of Monday.txt"),
+            ];
+            st.files_of = Some(("Notes".into(), files.map(|(n, p)| (n.to_string(), p.to_string())).to_vec()));
+            What::Menu(Menu::App("Notes".into()))
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-corner" => What::Menu(Menu::Corner(1)),

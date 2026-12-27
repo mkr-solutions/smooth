@@ -564,6 +564,7 @@ fn rows(l: &mut List, p: Page) {
                     (tr("Pictures").to_string(), on && look == WaitLook::Pictures, waits(true, WaitLook::Pictures)),
                 ],
             );
+            l.toggle(tr("Keep the last apps"), tr("Three apps that were closed stay at the end"), cfg.bar.recent_apps, |c| c.bar.recent_apps ^= true);
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;

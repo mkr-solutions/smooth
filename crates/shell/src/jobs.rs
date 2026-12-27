@@ -52,6 +52,10 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
+    /// The files an app opened last.
+    FilesOf(String, Vec<(String, String)>),
+    /// Files were dropped on an app.
+    OpenIn(String, Vec<String>),
     Profiles(Vec<smooth_core::palette::Profile>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
@@ -380,6 +384,13 @@ pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
 }
+pub fn files_of(link: &Link, id: String) {
+    let link = link.clone();
+    thread("files of", move || {
+        let files = os::apps::files_of(&id, 5);
+        link.send(Msg::FilesOf(id, files));
+    });
+}
 pub fn profiles(link: &Link) {
     let link = link.clone();
     thread("profiles", move || link.send(Msg::Profiles(os::apps::terminal_profiles())));
@@ -683,12 +694,17 @@ pub fn choose_folder(link: &Link) {
         }
     });
 }
-/// Something was dropped on the apps: nothing but folders goes on the bar, anything else is kept as usual.
-pub fn dropped(link: &Link, files: Vec<String>) {
+/// Something was dropped on the apps: nothing but folders goes on the bar. Files open in the app they were dropped
+/// on, and are kept as usual when they were dropped between the apps.
+pub fn dropped(link: &Link, files: Vec<String>, app: Option<String>) {
     let link = link.clone();
     thread("folder", move || {
         let folders = files.iter().all(|f| std::path::Path::new(f).is_dir());
-        link.send(if folders { Msg::Folders(files.into_iter().map(for_the_bar).collect()) } else { Msg::Dropped(files) });
+        link.send(match app {
+            _ if folders => Msg::Folders(files.into_iter().map(for_the_bar).collect()),
+            Some(app) => Msg::OpenIn(app, files),
+            None => Msg::Dropped(files),
+        });
     });
 }
 
@@ -701,13 +717,17 @@ mod tests {
         let (link, rx) = Link::new(0);
         let dir = std::env::temp_dir().to_string_lossy().trim_end_matches('\\').to_string();
         let file = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-        let drop = |files: Vec<String>| {
-            dropped(&link, files);
+        let drop = |files: Vec<String>, app: Option<&str>| {
+            dropped(&link, files, app.map(str::to_string));
             rx.recv_timeout(Duration::from_secs(10)).unwrap()
         };
-        assert!(matches!(drop(vec![dir.clone()]), Msg::Folders(v) if v == [Folder { path: dir.clone(), newest: false }]));
+        for app in [None, Some("notepad")] {
+            assert!(matches!(drop(vec![dir.clone()], app), Msg::Folders(v) if v == [Folder { path: dir.clone(), newest: false }]));
+        }
         for files in [vec![file.clone()], vec![dir, file]] {
-            assert!(matches!(drop(files.clone()), Msg::Dropped(v) if v == files));
+            assert!(matches!(drop(files.clone(), None), Msg::Dropped(v) if v == files));
+            // On an app, they open in it.
+            assert!(matches!(drop(files.clone(), Some("notepad")), Msg::OpenIn(app, v) if app == "notepad" && v == files));
         }
     }
 }

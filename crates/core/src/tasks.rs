@@ -11,6 +11,8 @@ pub struct Task {
     pub pinned: bool,
     /// The apps behind this button, if it is a folder.
     pub apps: Vec<String>,
+    /// Neither pinned nor open: it was closed a while ago, and stays for now.
+    pub lingers: bool,
 }
 
 const FOLDER: &str = "folder:";
@@ -61,11 +63,24 @@ pub fn gather(order: &mut Vec<String>, folders: &[AppFolder]) {
     }
 }
 
+/// The apps that were closed last stay on the bar without a pin, the newest first and `max` of them at most. `before`
+/// is what the bar showed until now, `windows` what is open now, and `known` says whether an app can be started
+/// again: an installer that has done its work cannot.
+pub fn linger(kept: &mut Vec<String>, before: &[Task], pins: &[String], windows: &[(isize, String)], max: usize, known: impl Fn(&str) -> bool) {
+    let open = |id: &str| windows.iter().any(|w| w.1 == id);
+    for t in before.iter().filter(|t| !t.windows.is_empty() && !open(&t.id)) {
+        kept.retain(|k| *k != t.id);
+        kept.insert(0, t.id.clone());
+    }
+    kept.retain(|k| !open(k) && !pins.contains(k) && known(k));
+    kept.truncate(max);
+}
+
 /// `order` is the user's arrangement and survives between calls; new apps go to its end.
-/// `windows` are `(window, app id)`, front to back.
-pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, String)], hidden: &[String]) -> Vec<Task> {
+/// `windows` are `(window, app id)`, front to back. `kept` stay without a pin and without a window.
+pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, String)], hidden: &[String], kept: &[String]) -> Vec<Task> {
     let mut seen = std::collections::HashSet::new();
-    order.retain(|id| (pins.contains(id) || windows.iter().any(|w| w.1 == *id)) && seen.insert(id.clone()));
+    order.retain(|id| (pins.contains(id) || kept.contains(id) || windows.iter().any(|w| w.1 == *id)) && seen.insert(id.clone()));
     for p in pins {
         if !order.contains(p) {
             // After the pin before it, so that pins keep their order when nothing was moved.
@@ -74,17 +89,23 @@ pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, Stri
             order.insert(at, p.clone());
         }
     }
+    for k in kept.iter().rev() {
+        if !order.contains(k) {
+            order.push(k.clone());
+        }
+    }
     // Older windows are at the back.
     for (_, id) in windows.iter().rev() {
         if !order.contains(id) {
             order.push(id.clone());
         }
     }
-    order
-        .iter()
-        .filter(|id| !hidden.contains(id))
-        .map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id), ..Default::default() })
-        .collect()
+    let task = |id: &String| {
+        let windows: Vec<isize> = windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect();
+        let pinned = pins.contains(id);
+        Task { id: id.clone(), lingers: !pinned && windows.is_empty() && kept.contains(id), windows, pinned, ..Default::default() }
+    };
+    order.iter().filter(|id| !hidden.contains(id)).map(task).collect()
 }
 
 /// Apps that had no window and have one now.
@@ -112,10 +133,25 @@ pub fn short_title(title: &str, app: &str) -> String {
     [" - ", " – ", " — ", " | "].into_iter().find_map(cut).unwrap_or_else(|| if t.is_empty() { a.to_string() } else { t.to_string() })
 }
 
+/// What a program is started with to open a file: what its shortcut gives it already, and the file in quotes. A
+/// backslash at the very end would take the closing quote for a part of the name, so it is written twice.
+/// Whether a program is the one in the package of this app. Windows names a packaged program by its file, which
+/// lies in a folder that is called after the package, its version and its maker: `Name_1.2.3.0_x64__maker`. The
+/// app is `Name_maker!App`.
+pub fn in_package(id: &str, program: &str) -> bool {
+    let Some((name, maker)) = id.split('!').next().and_then(|family| family.rsplit_once('_')) else { return false };
+    let (start, end) = (format!("{}_", name.to_lowercase()), format!("_{}", maker.to_lowercase()));
+    id.contains('!') && program.to_lowercase().split(['\\', '/']).any(|folder| folder.starts_with(&start) && folder.ends_with(&end) && folder.len() > start.len() + end.len())
+}
+pub fn with_file(args: &str, path: &str) -> String {
+    let end = if path.ends_with('\\') { "\\" } else { "" };
+    format!("{} \"{path}{end}\"", args.trim()).trim_start().to_string()
+}
+
 /// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
 pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
-    let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned, ..Default::default() });
-    own.filter(|t| !t.windows.is_empty() || pins && t.pinned).collect()
+    let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned, lingers: t.lingers, ..Default::default() });
+    own.filter(|t| !t.windows.is_empty() || pins && (t.pinned || t.lingers)).collect()
 }
 
 /// Pins first and in their order, then the rest as it was. For when the pins become known after the open windows.
@@ -256,6 +292,26 @@ mod tests {
         t.iter().map(|t| t.id.as_str()).collect()
     }
     #[test]
+    fn a_packaged_program_is_known_by_its_folder() {
+        let notepad = r"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe";
+        assert!(in_package("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", notepad));
+        assert!(in_package("microsoft.windowsnotepad_8wekyb3d8bbwe!App", &notepad.to_uppercase()));
+        // Another app of the same maker, a name that only begins the same, and what is no package at all.
+        assert!(!in_package("Microsoft.Paint_8wekyb3d8bbwe!App", notepad));
+        assert!(!in_package("Microsoft.Windows_8wekyb3d8bbwe!App", notepad));
+        assert!(!in_package("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", r"C:\Windows\System32\notepad.exe"));
+        assert!(!in_package(r"C:\Windows\System32\notepad.exe", notepad));
+        assert!(!in_package("Notes", notepad) && !in_package("", "") && !in_package("!", notepad));
+    }
+    #[test]
+    fn a_file_is_handed_to_a_program_in_quotes() {
+        assert_eq!(with_file("", r"C:\My files\a b.txt"), r#""C:\My files\a b.txt""#);
+        assert_eq!(with_file(" --profile-directory=Default ", r"C:\a.txt"), r#"--profile-directory=Default "C:\a.txt""#);
+        // A folder, or a whole drive.
+        assert_eq!(with_file("", "C:\\"), r#""C:\\""#);
+        assert_eq!(with_file("", "D:\\code\\"), r#""D:\code\\""#);
+    }
+    #[test]
     fn a_title_is_short_without_the_name_of_its_app() {
         assert_eq!(short_title("New Tab - Google Chrome", "Google Chrome"), "New Tab");
         assert_eq!(short_title("New Tab - Google Chrome", "Chrome"), "New Tab");
@@ -286,6 +342,38 @@ mod tests {
         assert!(!same_steam_game("Shortcut", "Other", id, "Game"));
     }
     #[test]
+    fn apps_that_were_closed_stay_for_a_while() {
+        let task = |id: &str, w: &[isize]| Task { id: id.into(), windows: w.to_vec(), ..Default::default() };
+        let w = |v: &[(isize, &str)]| v.iter().map(|(h, id)| (*h, id.to_string())).collect::<Vec<_>>();
+        let (pins, mut kept) = (s(&["p"]), vec![]);
+        let before = [task("p", &[4]), task("a", &[1]), task("b", &[2]), task("setup", &[3])];
+        // Closed: a pinned app, which stays anyway, an installer that is gone, and b.
+        linger(&mut kept, &before, &pins, &w(&[(1, "a")]), 3, |id| id != "setup");
+        assert_eq!(kept, s(&["b"]));
+        let mut order = s(&["p", "a", "b", "setup"]);
+        let t = arrange(&mut order, &pins, &w(&[(1, "a")]), &[], &kept);
+        assert_eq!(ids(&t), "pab");
+        assert!(t[2].lingers && !t[2].pinned && t[2].windows.is_empty() && !t[1].lingers && !t[0].lingers);
+        // It is where the pins are on a screen that shows only its own windows.
+        assert_eq!(ids(&only(&t, true, |_| false)), "pb");
+        assert_eq!(ids(&only(&t, false, |_| false)), "");
+        // Opened again it is an app like any other, and the one closed last comes first.
+        linger(&mut kept, &t, &pins, &w(&[(5, "b")]), 3, |_| true);
+        assert_eq!(kept, s(&["a"]));
+        let t = arrange(&mut order, &pins, &w(&[(5, "b")]), &[], &kept);
+        assert!(t.iter().all(|t| t.lingers == (t.id == "a")), "{t:?}");
+        linger(&mut kept, &t, &pins, &[], 3, |_| true);
+        assert_eq!(kept, s(&["b", "a"]));
+        // There is room for so many, and for none where that is not wanted.
+        linger(&mut kept, &[task("c", &[6]), task("d", &[7])], &pins, &[], 3, |_| true);
+        assert_eq!(kept, s(&["d", "c", "b"]));
+        linger(&mut kept, &[], &pins, &[], 0, |_| true);
+        assert!(kept.is_empty());
+        // One that was kept and is not in the order yet goes to its end.
+        let mut order = s(&["p"]);
+        assert_eq!(ids(&arrange(&mut order, &pins, &w(&[(1, "a")]), &[], &s(&["b"]))), "pba");
+    }
+    #[test]
     fn a_message_shows_the_window_in_use() {
         assert_eq!(to_show(&[], 7), None);
         assert_eq!(to_show(&[1, 2], 7), Some(1));
@@ -305,14 +393,14 @@ mod tests {
     fn pins_first_then_open_ones() {
         let mut o = vec![];
         let w = [(1, "x".to_string()), (2, "b".into()), (3, "y".into()), (4, "x".into())];
-        let t = arrange(&mut o, &s(&["a", "b"]), &w, &[]);
+        let t = arrange(&mut o, &s(&["a", "b"]), &w, &[], &[]);
         assert_eq!(ids(&t), "abxy");
         assert_eq!((t[2].windows.as_slice(), t[2].pinned, t[0].windows.len()), (&[1, 4][..], false, 0));
         // Moved by the user: the arrangement holds, a closed app leaves, a new pin finds its place.
         o = s(&["x", "a", "b", "y"]);
-        let t = arrange(&mut o, &s(&["a", "c", "b"]), &w[..2], &[]);
+        let t = arrange(&mut o, &s(&["a", "c", "b"]), &w[..2], &[], &[]);
         assert_eq!(ids(&t), "xacb");
-        assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]))), "aby");
+        assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]), &[])), "aby");
     }
     fn folder(id: u32, apps: &[&str]) -> AppFolder {
         AppFolder { id, name: String::new(), apps: s(apps) }
@@ -320,7 +408,7 @@ mod tests {
     #[test]
     fn a_folder_stands_where_its_first_app_was() {
         let w = [(1, "x".to_string()), (2, "b".into()), (3, "d".into())];
-        let all = arrange(&mut vec![], &s(&["a", "b", "c", "d"]), &w, &[]);
+        let all = arrange(&mut vec![], &s(&["a", "b", "c", "d"]), &w, &[], &[]);
         let folders = [folder(7, &["d", "b"]), folder(8, &["gone"])];
         let v = fold(all.clone(), &folders);
         assert_eq!(v.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "folder:7", "c", "x"]);
@@ -351,7 +439,7 @@ mod tests {
     #[test]
     fn a_screen_with_only_its_own_windows() {
         let w = [(1, "x".to_string()), (2, "b".into()), (3, "y".into()), (4, "x".into())];
-        let all = arrange(&mut vec![], &s(&["a", "b"]), &w, &[]);
+        let all = arrange(&mut vec![], &s(&["a", "b"]), &w, &[], &[]);
         let there = only(&all, false, |h| h == 3 || h == 4);
         assert_eq!(ids(&there), "xy");
         assert_eq!(there[0].windows, [4], "not the one on the other screen");
@@ -411,10 +499,10 @@ mod tests {
     fn pins_that_come_late_still_lead() {
         let w = [(1, "c".to_string()), (2, "x".into()), (3, "a".into())];
         let mut o = vec![];
-        arrange(&mut o, &[], &w, &[]);
+        arrange(&mut o, &[], &w, &[], &[]);
         let pins = s(&["a", "b", "c"]);
         pins_first(&mut o, &pins);
-        assert_eq!(ids(&arrange(&mut o, &pins, &w, &[])), "abcx");
+        assert_eq!(ids(&arrange(&mut o, &pins, &w, &[], &[])), "abcx");
     }
     #[test]
     fn media_owner_needs_one_task_even_with_several_windows() {

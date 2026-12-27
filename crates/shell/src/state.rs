@@ -252,6 +252,13 @@ pub enum Act {
     EmptyBin,
     ResetIcon(String),
     CloseApp(String),
+    /// Minimise the windows of an app, or those of all the others.
+    Away(String),
+    Others(String),
+    /// An app that was only still there because it was used a while ago leaves the bar.
+    Forget(String),
+    /// Open files in an app the user chose for them.
+    OpenIn(String, Vec<String>),
     EndTask(String),
     EndProcess(u32),
     Window(isize),
@@ -555,6 +562,10 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    /// The files an app opened last, for its menu: the app, then name and path of each.
+    pub files_of: Option<(String, Vec<(String, String)>)>,
+    /// Apps that were closed a while ago and stay on the bar for now, the newest first.
+    pub lingering: Vec<String>,
     /// The folder that was looked into last.
     pub folder: Listing,
     pub timer: Option<Timer>,
@@ -631,6 +642,8 @@ impl State {
             plans: vec![],
             in_use: Default::default(),
             held_row: None,
+            files_of: None,
+            lingering: vec![],
             activities: vec![],
             scripts: vec![],
             stats: Default::default(),
