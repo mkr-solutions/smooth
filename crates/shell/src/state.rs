@@ -611,14 +611,15 @@ impl State {
             p
         }
     }
-    /// Whether this is black and not glass: a docked pill that is to be so, and what it opens.
+    /// Whether this is black and not glass: a docked pill that is to be so, and what it opens. The bar at the top
+    /// around it is glass, like the bar at the bottom.
     pub fn black(&self, w: &What) -> bool {
         let owner = match w {
             What::Island(i) => Some(*i),
             What::Start => None,
             w => crate::overlay::panel_owner(w),
         };
-        self.cfg.bar.island_black && owner.is_some_and(|i| self.aloft(i))
+        self.cfg.bar.island_black && self.docked() && owner == Some(Island::Pill)
     }
     pub fn pal_if(&self, black: bool) -> Palette {
         if black {
@@ -673,6 +674,15 @@ impl State {
     /// Whether an island is at the top edge, away from the bar.
     pub fn aloft(&self, i: Island) -> bool {
         self.cfg.bar.aloft(i)
+    }
+    /// Whether the bar at the top is there: one strip from side to side.
+    pub fn ledge(&self) -> bool {
+        self.cfg.bar.top_bar && self.docked()
+    }
+    /// Whether an island of this height lies on that strip, without glass of its own. The pill in its middle is
+    /// an island still.
+    pub fn on_ledge(&self, i: Island, h: f32) -> bool {
+        self.ledge() && self.aloft(i) && i != Island::Pill && h <= crate::layout::TOP + 0.5
     }
     /// The app whose window is in front, and its name. Nothing while that is the desktop.
     pub fn front(&self) -> Option<(&str, String)> {

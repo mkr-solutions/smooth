@@ -114,6 +114,7 @@ pub struct Glass {
     anchor: Cell<(f32, f32)>,
     /// How far it runs past its upper edge.
     docked: Cell<f32>,
+    bare: Cell<bool>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
@@ -213,6 +214,7 @@ impl Glass {
             above,
             anchor: Cell::new((0.0, 0.0)),
             docked: Cell::new(0.0),
+            bare: Cell::new(false),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
@@ -419,6 +421,16 @@ impl Glass {
             self.rim.SetClip(&clip)?;
         }
         self.lines()
+    }
+    /// For what lies on other glass and has none of its own to show: only what is on it is seen.
+    pub fn bare(&self, on: bool) -> Result<()> {
+        if self.bare.replace(on) == on {
+            return Ok(());
+        }
+        for v in [&self.backdrop, &self.tint, &self.sheen, &self.shadow] {
+            v.SetIsVisible(!on)?;
+        }
+        self.rim.SetIsVisible(!on)
     }
     /// How far it runs past its upper edge.
     pub fn docked(&self) -> f32 {

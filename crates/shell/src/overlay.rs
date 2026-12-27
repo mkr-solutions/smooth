@@ -2,13 +2,13 @@
 use crate::clips::Flight;
 use crate::layout;
 use crate::state::*;
-use crate::surface::{px, Cx, Place, Surface};
+use crate::surface::{dress, px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
 use smooth_core::config::{Corner, Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -194,6 +194,8 @@ pub struct Overlay {
     thumbs_for: Vec<(isize, Rect)>,
     /// Those of them that are on the bar: they do not wait where they were while their island moves.
     thumbs_bar: Vec<(isize, Rect)>,
+    /// The bar at the top: one strip of glass from side to side.
+    ledge: Option<Glass>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
     /// The same at the top, for a docked pill.
@@ -268,6 +270,7 @@ impl Overlay {
             thumbs_at: None,
             thumbs_for: vec![],
             thumbs_bar: vec![],
+            ledge: None,
             strip: None,
             strip_at: None,
             top_strip: None,
@@ -331,7 +334,33 @@ impl Overlay {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
+        if let Some(g) = &self.ledge {
+            g.style(&dress(&self.style, false), &st.pal)?;
+        }
         Ok(())
+    }
+    /// The bar at the top is one strip of glass from side to side. What is on it has no glass of its own.
+    fn lay_ledge(&mut self, st: &State) -> Result<()> {
+        if !st.ledge() {
+            if let Some(g) = self.ledge.take() {
+                self.bars.Children()?.Remove(&g.root)?;
+            }
+            return Ok(());
+        }
+        if self.ledge.is_none() {
+            let g = Glass::new(&self.gfx, (self.m.w as f32, self.m.h as f32))?;
+            g.set_anchor(0.5, 0.0)?;
+            // Its upper edge and its ends are out of sight, so only the line under it is seen.
+            g.dock((layout::DOCK * self.scale).round(), 0.0)?;
+            g.style(&dress(&self.style, false), &st.pal)?;
+            self.bars.Children()?.InsertAtBottom(&g.root)?;
+            if self.side.shows(Island::Status) {
+                g.show()?;
+            }
+            self.ledge = Some(g);
+        }
+        let Some(g) = &self.ledge else { return Ok(()) };
+        g.move_to(Shape { rect: px(rect(-6.0, 0.0, self.ctx.w + 12.0, layout::TOP), self.scale), radius: 0.0 }, None)
     }
 
     /// Keep maximised windows from under a docked pill: they begin below it. Windows knows a strip by its window, and the
@@ -420,7 +449,14 @@ impl Overlay {
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         // What stays in place while it grows: the side at its edge.
         let hold = |e: Edge| if e == Edge::Bottom { (0.5, 1.0) } else { (0.5, 0.0) };
-        let dock = |i: Island| if st.aloft(i) { ((layout::DOCK * self.scale).round(), (layout::EAR * self.scale).round()) } else { (0.0, 0.0) };
+        self.lay_ledge(st)?;
+        let ledge = self.side.shows(Island::Status);
+        // What lies on the bar at the top is not rounded off towards the edge: the bar is the edge.
+        let lies = |i: Island, what: &What, r: &Rect| ledge && matches!(what, What::Island(_)) && st.on_ledge(i, r.h);
+        let dock = |i: Island, lies: bool| match st.aloft(i) {
+            true => ((layout::DOCK * self.scale).round(), if lies { 0.0 } else { (layout::EAR * self.scale).round() }),
+            false => (0.0, 0.0),
+        };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
@@ -442,7 +478,9 @@ impl Overlay {
                     };
                     let at = hold(st.edge_of(*i));
                     s.glass.set_anchor(at.0, at.1)?;
-                    s.dock(&cx, dock(*i).0, dock(*i).1)?;
+                    let lies = lies(*i, &what, r);
+                    s.dock(&cx, dock(*i, lies).0, dock(*i, lies).1)?;
+                    s.glass.bare(lies)?;
                     s.update(&cx, &what, *r, dirty, spring)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
@@ -459,7 +497,9 @@ impl Overlay {
                 }
                 None => {
                     let mut s = Surface::new(&cx, &self.style, size, &what, *r, hold(st.edge_of(*i)))?;
-                    s.dock(&cx, dock(*i).0, dock(*i).1)?;
+                    let lies = lies(*i, &what, r);
+                    s.dock(&cx, dock(*i, lies).0, dock(*i, lies).1)?;
+                    s.glass.bare(lies)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -945,6 +985,14 @@ impl Overlay {
         }
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         self.pictures_after(motion, time);
+        if let Some(g) = &self.ledge {
+            // The strip comes and goes with what is on it.
+            let on = side.shows(Island::Status);
+            if on && !g.visible() {
+                let _ = g.show();
+            }
+            let _ = smooth_compose::glass::fade(&g.root, None, if on { 1.0 } else { 0.0 }, time, Duration::ZERO);
+        }
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));

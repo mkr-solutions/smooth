@@ -793,7 +793,7 @@ pub struct Surface {
 }
 
 /// Black is not thick glass, whatever the rest is.
-fn dress(style: &GlassStyle, black: bool) -> GlassStyle {
+pub fn dress(style: &GlassStyle, black: bool) -> GlassStyle {
     GlassStyle { liquid: style.liquid && !black, backdrop: if black { smooth_compose::Backdrop::Solid } else { style.backdrop.clone() }, ..style.clone() }
 }
 

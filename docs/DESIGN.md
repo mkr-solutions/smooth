@@ -230,9 +230,12 @@ is light whatever the theme. *Keep space for the island* keeps maximised windows
 (`Overlay::reserve_top`), which is how a menu bar keeps windows from under a notch. Without it the pill lies over whatever is there.
 
 *Bar at the top* gives the pill company (`Bar::aloft`, `Island::TOP`): the status goes to the corner where a Mac has its clock, the tray
-beside it, and at the other end `Island::Front` names the app in front; a click on it is that app's menu. They hang from the edge like the
-pill, are as black as it is, grow down from where they are, and stay while the row at the bottom hides (`Side::Top`). What would touch
-the pill stays away rather than push it. Up there they are in the way of every title bar, so this always keeps the strip.
+beside it, and at the other end `Island::Front` names the app in front; a click on it is that app's menu. They lie on one strip of
+glass from side to side (`Overlay::lay_ledge`, `State::ledge`), which belongs to the screen and not to any of them, and have no glass
+of their own while they are no taller than it (`State::on_ledge`, `Glass::bare`): text on a bar, not pills. One that grows gets its
+glass back. The pill in the middle stays an island on that bar, black if it is to be; the strip and what lies on it are glass like
+the bar at the bottom (`State::black`). They grow down from where they are, and stay while the row at the bottom hides (`Side::Top`).
+What would touch the pill stays away rather than push it. Up there they are in the way of every title bar, so this always keeps the strip.
 
 Files and text can be dropped on the pill, wherever it is. They go to the stash and can be dragged out of Home again. Somebody who
 does not want to see in Home what they copied (*Home panel → Stash* off) still has a tray: what was dropped is marked as such

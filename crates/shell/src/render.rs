@@ -611,8 +611,16 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         match list.first() {
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
+                if st.ledge() {
+                    glass(p, st, &What::Island(Island::Status), rect(-6.0, -layout::DOCK, ctx.w + 12.0, layout::TOP + layout::DOCK), 0.0);
+                }
                 for (i, r) in all {
                     let what = What::Island(i);
+                    if st.on_ledge(i, r.h) {
+                        // It lies on the bar at the top, which is its glass.
+                        view(p, st, ctx, &what, r);
+                        continue;
+                    }
                     if st.edge_of(i) == Edge::Top && st.docked() {
                         // Its glass goes on beyond the edge.
                         glass(p, st, &what, rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
