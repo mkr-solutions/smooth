@@ -597,3 +597,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = Активное приложение
 Minimised windows as pictures = Свёрнутые окна в виде картинок
 They wait next to the folders, and a click brings one back = Они ждут рядом с папками, щелчок возвращает окно
+Start fills the screen = Пуск во весь экран
+Every app as a large icon; typing still searches = Каждое приложение крупным значком; ввод по-прежнему ищет

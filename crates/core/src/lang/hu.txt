@@ -598,3 +598,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = Előtérben lévő app
 Minimised windows as pictures = Kis méretű ablakok képként
 They wait next to the folders, and a click brings one back = A mappák mellett várnak, egy kattintás visszahozza őket
+Start fills the screen = A Start kitölti a képernyőt
+Every app as a large icon; typing still searches = Minden app nagy ikonként; gépeléssel továbbra is kereshet

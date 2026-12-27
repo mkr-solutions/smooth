@@ -600,3 +600,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = Öndeki uygulama
 Minimised windows as pictures = Simge durumundaki pencereler resim olarak
 They wait next to the folders, and a click brings one back = Klasörlerin yanında bekler, bir tıklama geri getirir
+Start fills the screen = Başlat ekranı kaplar
+Every app as a large icon; typing still searches = Her uygulama büyük bir simge olarak; yazmak yine arar

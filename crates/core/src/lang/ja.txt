@@ -600,3 +600,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = 前面のアプリ
 Minimised windows as pictures = 最小化したウィンドウを画像で
 They wait next to the folders, and a click brings one back = フォルダーの隣で待機し、クリックで元に戻ります
+Start fills the screen = スタートを全画面に
+Every app as a large icon; typing still searches = すべてのアプリを大きなアイコンで表示。入力すれば検索できます

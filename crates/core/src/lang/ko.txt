@@ -599,3 +599,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = 앞에 있는 앱
 Minimised windows as pictures = 최소화된 창을 그림으로
 They wait next to the folders, and a click brings one back = 폴더 옆에서 기다리며 클릭하면 돌아옵니다
+Start fills the screen = 시작을 전체 화면으로
+Every app as a large icon; typing still searches = 모든 앱을 큰 아이콘으로 표시하며 입력하면 검색합니다

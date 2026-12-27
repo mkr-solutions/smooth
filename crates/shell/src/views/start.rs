@@ -28,6 +28,22 @@ fn listed(st: &State) -> &[smooth_platform::apps::App] {
         &[]
     }
 }
+/// One app in Start when it takes the screen, and how large its icon is.
+const BIG: (f32, f32) = (132.0, 126.0);
+pub const BIG_ICON: f32 = 60.0;
+/// Start as a grid of every app, across the screen. Typing still makes it the search.
+fn wide(st: &State) -> bool {
+    st.cfg.search.launchpad && !searching(st)
+}
+fn columns(w: f32) -> usize {
+    ((w / BIG.0).floor() as usize).max(4)
+}
+/// The pinned ones first, then all the others.
+fn every(st: &State) -> Vec<String> {
+    let pins = pinned(st);
+    let rest: Vec<String> = st.apps.iter().map(|a| a.id.clone()).filter(|id| !pins.contains(id)).collect();
+    pins.into_iter().chain(rest).collect()
+}
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
@@ -38,6 +54,11 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         // Enough for any of them, so that it stays as it is while going through the list.
         let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
         return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
+    }
+    if wide(st) {
+        // From below a pill at the top to above the bar, and not so wide that the eye has to travel.
+        let top = if st.docked() { 44.0 } else { 16.0 };
+        return ((ctx.w - 96.0).clamp(640.0, 1560.0).min(ctx.w - 24.0), (ctx.h - crate::layout::STRIP - 20.0 - top).max(420.0));
     }
     let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
@@ -51,6 +72,7 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let top = a.cut_top(48.0);
+    let top = if wide(st) { top.center(top.w.min(440.0), top.h) } else { top };
     ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
@@ -58,10 +80,13 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
-    let list = 30.0
-        + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+    let list = if wide(st) {
+        every(st).len().div_ceil(columns(a.w)) as f32 * BIG.1 + 8.0
+    } else {
+        30.0 + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
+            + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
+            + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE }
+    };
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
@@ -99,9 +124,27 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
 }
 
+fn big_tile(ui: &mut Ui, r: Rect, id: &str) {
+    let name = ui.st.app_name(id);
+    let q = r.inset(5.0, 4.0);
+    ui.spot(q, &name, 20.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
+    ui.picture(&IconRef::App(key.into()), rect(q.cx() - BIG_ICON / 2.0, q.y + 14.0, BIG_ICON, BIG_ICON));
+    ui.center(&name, rect(q.x + 5.0, q.bottom() - 32.0, q.w - 10.0, 20.0), 12.5, 400, ui.c.text);
+}
+
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
+    if wide(st) {
+        let cols = columns(a.w);
+        for row in every(st).chunks(cols) {
+            for (id, r) in row.iter().zip(a.cut_top(BIG.1).columns(cols, 0.0)) {
+                big_tile(ui, r, id);
+            }
+        }
+        return;
+    }
     ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     let pins = pinned(st);
     if pins.is_empty() {

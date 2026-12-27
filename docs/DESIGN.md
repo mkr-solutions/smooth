@@ -276,6 +276,13 @@ The pointer has to stay for a moment, so that one passing through does nothing, 
 Nothing happens while a mouse button is down: that is a window being carried there. Nothing happens over what is full screen either, where
 a pointer is put into the corner to be out of the way.
 
+## Start across the screen
+
+*Start fills the screen* (`search.launchpad`) shows every app as a large icon, the pinned ones first, from below the top edge to above
+the bar. It is nobody's panel then (`grows_from`): it floats over the apps like any panel that does. Typing makes it the search as
+before, at the size of the search. Icons are loaded as large as they are drawn (`App::icon_size`), which empties the cache of icons
+when the setting changes.
+
 ## Moving windows
 
 A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every

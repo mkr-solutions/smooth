@@ -48,7 +48,8 @@ pub struct Cargo {
 /// with some news: it would lose the ground under it a moment later.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     // Start stays with the apps when the pill is docked far away from them.
-    panel_owner(w).filter(|i| !st.cfg.bar.floating_panels && st.cfg.bar.shows(*i) && !(st.docked() && *w == What::Start))
+    // Nor when it takes the screen, which no island grows into.
+    panel_owner(w).filter(|i| !st.cfg.bar.floating_panels && st.cfg.bar.shows(*i) && !((st.docked() || st.cfg.search.launchpad) && *w == What::Start))
 }
 /// Whether a panel that would grow out of an island opens beside the bar instead.
 pub fn floats(st: &State, w: &What) -> bool {
@@ -1168,6 +1169,10 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         let quick = What::Quick(Quick::Main);
         assert!(!floats(&st, &What::Start) && !floats(&st, &quick));
+        // Across the screen it is nobody's panel.
+        st.cfg.search.launchpad = true;
+        assert!(floats(&st, &What::Start) && !floats(&st, &What::Home));
+        st.cfg.search.launchpad = false;
         st.cfg.bar.show(Island::Pill, false);
         assert!(floats(&st, &What::Start) && floats(&st, &What::Clips) && !floats(&st, &quick));
         // A pill that is out for a moment is nothing to grow from.

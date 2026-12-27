@@ -601,3 +601,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = Ứng dụng phía trước
 Minimised windows as pictures = Cửa sổ thu nhỏ dưới dạng ảnh
 They wait next to the folders, and a click brings one back = Chúng chờ bên cạnh các thư mục, bấm một lần để mở lại
+Start fills the screen = Start chiếm toàn màn hình
+Every app as a large icon; typing still searches = Mỗi ứng dụng là một biểu tượng lớn; gõ phím vẫn tìm kiếm

@@ -600,3 +600,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = App en primer plano
 Minimised windows as pictures = Ventanas minimizadas como imágenes
 They wait next to the folders, and a click brings one back = Esperan junto a las carpetas y un clic las trae de vuelta
+Start fills the screen = Inicio ocupa la pantalla
+Every app as a large icon; typing still searches = Cada app como un icono grande; al escribir se sigue buscando

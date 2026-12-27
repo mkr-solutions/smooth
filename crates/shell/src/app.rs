@@ -1310,6 +1310,16 @@ impl App {
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
+    /// Icons are loaded as large as the largest place they are drawn in.
+    fn icon_size(&mut self) {
+        let scale = self.screens.iter().map(|s| s.scale).fold(1.0, f32::max);
+        let large = self.st.cfg.search.launchpad.then_some((crate::views::start::BIG_ICON * scale).ceil() as i32).unwrap_or(0);
+        let px = [64, 96, 128, 192].into_iter().find(|p| *p >= large && (*p > 64 || scale <= 1.55)).unwrap_or(256);
+        if crate::icons::SIZE.swap(px, Relaxed) != px {
+            self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
+            self.dirty |= topic::ICONS;
+        }
+    }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
         for m in self.monitors() {
@@ -1320,10 +1330,7 @@ impl App {
         }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
-        let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
-        if crate::icons::SIZE.swap(px, Relaxed) != px {
-            self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
-        }
+        self.icon_size();
         self.restyle();
         // Both take a while to answer, and the panel that shows them should open complete.
         let _ = self.to.light.send(power::Cmd::Refresh);
@@ -2288,6 +2295,9 @@ impl App {
         self.after(Tick::Save, 400);
         if now.bar.bin && !was.bar.bin {
             self.look_in_bin();
+        }
+        if now.search.launchpad != was.search.launchpad {
+            self.icon_size();
         }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {

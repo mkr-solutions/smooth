@@ -598,3 +598,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = Aplikace v popředí
 Minimised windows as pictures = Minimalizovaná okna jako obrázky
 They wait next to the folders, and a click brings one back = Čekají vedle složek a kliknutím se vrátí
+Start fills the screen = Start přes celou obrazovku
+Every app as a large icon; typing still searches = Každá aplikace jako velká ikona; psaním se stále hledá

@@ -598,3 +598,5 @@ The app in front, the tray and the status are up there too, and windows start be
 App in front = App au premier plan
 Minimised windows as pictures = Fenêtres réduites en images
 They wait next to the folders, and a click brings one back = Elles attendent à côté des dossiers, un clic en ramène une
+Start fills the screen = Démarrer occupe l’écran
+Every app as a large icon; typing still searches = Chaque app en grande icône ; la saisie lance toujours la recherche
