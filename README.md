@@ -108,7 +108,7 @@ makes maximised windows start below it, so it never covers their tabs and button
 one strip of glass with the app in front on the left, tray and status on the right as plain text, the island in its middle, and the apps staying at the bottom as a dock. It stays when the bar hides. In a full-screen app it leaves with the bar and comes back with it.
 
 *Settings → General → Screen corners* lets a corner of the screen do something when you push the pointer into it: show the desktop, show
-all windows, open Start, or lock.
+all windows, open Start, or lock. *Sensitivity* sets how long the pointer has to stay there.
 
 *Settings → Appearance → Liquid glass* makes the glass clearer and puts light on its edges.
 

@@ -195,15 +195,38 @@ impl Corner {
     pub const ALL: [Corner; 5] = [Corner::Nothing, Corner::Desktop, Corner::Windows, Corner::Start, Corner::Lock];
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Corners {
     pub top_left: Corner,
     pub top_right: Corner,
     pub bottom_left: Corner,
     pub bottom_right: Corner,
+    /// How long the pointer has to stay in a corner for something to happen, in milliseconds.
+    pub wait: u32,
+}
+impl Default for Corners {
+    fn default() -> Self {
+        Self { top_left: Corner::Nothing, top_right: Corner::Nothing, bottom_left: Corner::Nothing, bottom_right: Corner::Nothing, wait: 140 }
+    }
 }
 impl Corners {
+    /// The shortest and the longest it can be set to.
+    pub const WAIT: (u32, u32) = (60, 1500);
+    /// The wait in milliseconds, whatever the file says.
+    pub fn wait(&self) -> u64 {
+        self.wait.clamp(Self::WAIT.0, Self::WAIT.1) as u64
+    }
+    /// How sensitive the corners are, from 0 to 1, for a slider. Its upper half is for the short waits, where a
+    /// little more or less is felt most.
+    pub fn sensitivity(&self) -> f32 {
+        1.0 - ((self.wait() as u32 - Self::WAIT.0) as f32 / (Self::WAIT.1 - Self::WAIT.0) as f32).sqrt()
+    }
+    pub fn set_sensitivity(&mut self, v: f32) {
+        let slow = 1.0 - v.clamp(0.0, 1.0);
+        let wait = Self::WAIT.0 as f32 + (Self::WAIT.1 - Self::WAIT.0) as f32 * slow * slow;
+        self.wait = ((wait / 10.0).round() * 10.0) as u32;
+    }
     /// Top left, top right, bottom left, bottom right.
     pub fn all(&self) -> [Corner; 4] {
         [self.top_left, self.top_right, self.bottom_left, self.bottom_right]
@@ -779,6 +802,19 @@ mod tests {
         assert_eq!(d.all(), [Corner::Nothing, Corner::Nothing, Corner::Desktop, Corner::Lock]);
         // Nothing is hot until somebody says so, and it is written as words.
         assert_eq!(Config::default().general.corners.all(), [Corner::Nothing; 4]);
+        // How long the pointer has to stay there is set with a slider, which goes from the longest wait to the shortest.
+        let mut slow = Corners::default();
+        assert_eq!(slow.wait(), 140);
+        slow.set_sensitivity(0.0);
+        assert_eq!((slow.wait(), slow.sensitivity()), (1500, 0.0));
+        slow.set_sensitivity(1.0);
+        assert_eq!((slow.wait(), slow.sensitivity()), (60, 1.0));
+        for v in [0.1, 0.35, 0.5, 0.8] {
+            slow.set_sensitivity(v);
+            assert!((slow.sensitivity() - v).abs() < 0.03 && slow.wait() % 10 == 0, "{v}: {}", slow.wait());
+        }
+        // A file may say anything.
+        assert_eq!((Corners { wait: 5, ..slow }.wait(), Corners { wait: 90000, ..slow }.wait()), (60, 1500));
         let text = toml::to_string(&General { corners: c, ..Default::default() }).unwrap();
         assert!(text.contains("top_right = \"windows\"") && text.contains("bottom_left = \"desktop\""), "{text}");
     }

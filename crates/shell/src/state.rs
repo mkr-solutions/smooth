@@ -155,6 +155,8 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    /// How soon a corner of the screen answers.
+    Corners,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

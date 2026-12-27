@@ -231,6 +231,14 @@ fn rows(l: &mut List, p: Page) {
             for (n, (title, now)) in [tr("Top left"), tr("Top right"), tr("Bottom left"), tr("Bottom right")].into_iter().zip(cfg.general.corners.all()).enumerate() {
                 l.select(title, "", corner_name(now), widest, Menu::Corner(n));
             }
+            if cfg.general.corners.all().iter().any(|c| *c != Corner::Nothing) {
+                if let Some(q) = l.row(tr("Sensitivity"), tr("How long the pointer has to stay in the corner"), 270.0) {
+                    let slider = rect(q.right() - 218.0, q.cy() - 14.0, 142.0, 28.0);
+                    l.ui.slider(slider, cfg.general.corners.sensitivity(), None, tr("Sensitivity"), Slide::Corners);
+                    let color = l.ui.c.text;
+                    l.ui.right(&format!("{} ms", cfg.general.corners.wait()), rect(q.right() - 68.0, q.y, 68.0, q.h), 12.5, 400, color);
+                }
+            }
             l.note(tr("Push the pointer into a corner of the screen and this happens. Not over anything that is full screen."));
         }
         Page::Look => {

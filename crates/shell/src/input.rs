@@ -141,7 +141,7 @@ impl App {
         let key = (self.screens[n].m.id, i);
         if self.cornered != Some(key) && !self.waiting(Tick::Corner) {
             self.cornered = None;
-            if let Some(wait) = self.beckon(&self.screens[n]).corner() {
+            if let Some(wait) = self.beckon(&self.screens[n]).corner(self.st.cfg.general.corners.wait()) {
                 self.after(Tick::Corner, wait);
             }
         }
@@ -151,7 +151,7 @@ impl App {
     pub fn corner(&mut self) {
         let Some((n, i, c)) = self.hot_corner() else { return };
         let carrying = !self.run.hands_off && [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(util::pressed);
-        if carrying || self.beckon(&self.screens[n]).corner().is_none() {
+        if carrying || self.beckon(&self.screens[n]).corner(0).is_none() {
             return;
         }
         let m = self.screens[n].m.id;
@@ -668,6 +668,7 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Corners => self.set(|c| c.general.corners.set_sensitivity(v)),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }

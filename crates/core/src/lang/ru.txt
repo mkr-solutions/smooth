@@ -601,3 +601,5 @@ Start fills the screen = Пуск во весь экран
 Every app as a large icon; typing still searches = Каждое приложение крупным значком; ввод по-прежнему ищет
 Genie when minimising = Джинн при сворачивании
 Into its place on the bar. Windows does not animate it meanwhile = На своё место на панели. Windows в это время не анимирует
+Sensitivity = Чувствительность
+How long the pointer has to stay in the corner = Как долго указатель должен оставаться в углу

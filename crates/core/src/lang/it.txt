@@ -601,3 +601,5 @@ Start fills the screen = Start a tutto schermo
 Every app as a large icon; typing still searches = Ogni app come icona grande; digitando si cerca ancora
 Genie when minimising = Genio quando si riduce
 Into its place on the bar. Windows does not animate it meanwhile = Al suo posto sulla barra. Windows intanto non la anima
+Sensitivity = Sensibilità
+How long the pointer has to stay in the corner = Quanto a lungo il puntatore deve restare nell’angolo

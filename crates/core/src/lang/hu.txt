@@ -602,3 +602,5 @@ Start fills the screen = A Start kitölti a képernyőt
 Every app as a large icon; typing still searches = Minden app nagy ikonként; gépeléssel továbbra is kereshet
 Genie when minimising = Dzsinn a kis méretnél
 Into its place on the bar. Windows does not animate it meanwhile = A helyére a sávon. A Windows közben nem animálja
+Sensitivity = Érzékenység
+How long the pointer has to stay in the corner = Meddig kell a mutatónak a sarokban maradnia

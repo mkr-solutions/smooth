@@ -137,8 +137,8 @@ pub struct Beckon {
 impl Beckon {
     /// How long the pointer has to stay in a corner of the screen for something to happen, in milliseconds. A film or a
     /// game has its corners to itself: that is where a pointer is put to be out of the way.
-    pub fn corner(self) -> Option<u64> {
-        (!self.full).then_some(140)
+    pub fn corner(self, wait: u64) -> Option<u64> {
+        (!self.full).then_some(wait)
     }
     /// How long it has to stay to call the bar, in milliseconds. `None`: it does not call it.
     pub fn calls(self) -> Option<u64> {
@@ -1247,8 +1247,8 @@ mod tests {
     }
     #[test]
     fn corners_are_left_to_what_is_full_screen() {
-        assert_eq!(Beckon::default().corner(), Some(140));
-        assert_eq!(Beckon { full: true, at_bar: true, ..Default::default() }.corner(), None);
+        assert_eq!(Beckon::default().corner(140), Some(140));
+        assert_eq!(Beckon { full: true, at_bar: true, ..Default::default() }.corner(140), None);
     }
     #[test]
     fn start_stays_with_the_apps_when_the_pill_is_docked() {

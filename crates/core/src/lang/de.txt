@@ -602,3 +602,5 @@ Start fills the screen = Start füllt den Bildschirm
 Every app as a large icon; typing still searches = Jede App als großes Symbol; Tippen sucht weiterhin
 Genie when minimising = Flaschengeist beim Minimieren
 Into its place on the bar. Windows does not animate it meanwhile = An seinen Platz auf der Leiste. Windows animiert solange nicht
+Sensitivity = Empfindlichkeit
+How long the pointer has to stay in the corner = Wie lange der Zeiger in der Ecke bleiben muss

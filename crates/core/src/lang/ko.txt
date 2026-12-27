@@ -603,3 +603,5 @@ Start fills the screen = 시작을 전체 화면으로
 Every app as a large icon; typing still searches = 모든 앱을 큰 아이콘으로 표시하며 입력하면 검색합니다
 Genie when minimising = 최소화할 때 요술램프 효과
 Into its place on the bar. Windows does not animate it meanwhile = 막대의 제자리로. 그동안 Windows는 애니메이션하지 않습니다
+Sensitivity = 민감도
+How long the pointer has to stay in the corner = 포인터가 모서리에 머물러야 하는 시간

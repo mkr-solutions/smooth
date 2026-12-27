@@ -602,3 +602,5 @@ Start fills the screen = Start přes celou obrazovku
 Every app as a large icon; typing still searches = Každá aplikace jako velká ikona; psaním se stále hledá
 Genie when minimising = Džin při minimalizaci
 Into its place on the bar. Windows does not animate it meanwhile = Na své místo na liště. Windows ho mezitím neanimuje
+Sensitivity = Citlivost
+How long the pointer has to stay in the corner = Jak dlouho musí ukazatel v rohu zůstat

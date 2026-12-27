@@ -276,6 +276,7 @@ has none. The window for clicks is not made larger for this: one that covers a s
 pointer is, not which window heard it, says whether it is in a corner, since the thread that calls the bar back runs through the lower ones.
 
 The pointer has to stay for a moment, so that one passing through does nothing, and has to leave before the same corner does it again.
+How long is *Sensitivity* (`Corners::wait`, 60 to 1500 ms; the slider's upper half is for the short waits, where a little is felt most).
 Nothing happens while a mouse button is down: that is a window being carried there. Nothing happens over what is full screen either, where
 a pointer is put into the corner to be out of the way.
 

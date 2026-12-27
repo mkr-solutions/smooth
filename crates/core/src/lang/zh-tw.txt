@@ -604,3 +604,5 @@ Start fills the screen = 開始功能表佔滿螢幕
 Every app as a large icon; typing still searches = 每個 App 顯示為大圖示；輸入仍可搜尋
 Genie when minimising = 最小化時的精靈效果
 Into its place on the bar. Windows does not animate it meanwhile = 滑入列上的位置。其間 Windows 不做動畫
+Sensitivity = 靈敏度
+How long the pointer has to stay in the corner = 指標需要在角落停留多久

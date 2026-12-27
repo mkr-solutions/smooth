@@ -83,6 +83,10 @@ pub fn run(args: &[String]) -> Result<()> {
     }
 }
 
+thread_local! {
+    /// Whether a page that scrolls is shown at its end.
+    static END: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
@@ -345,6 +349,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
+            Some(("settings", "corners")) => {
+                // The end of the first page, with something in a corner, so that what belongs to the corners is all there.
+                st.cfg.general.corners.bottom_right = smooth_core::config::Corner::Desktop;
+                END.set(true);
+                What::Settings(Page::General)
+            }
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
@@ -575,7 +585,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            let up = if END.get() { (h - r.h).max(0.0) } else { 0.0 };
+            p.inner(rect(r.x, r.y - up, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;

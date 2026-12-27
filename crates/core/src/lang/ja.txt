@@ -604,3 +604,5 @@ Start fills the screen = スタートを全画面に
 Every app as a large icon; typing still searches = すべてのアプリを大きなアイコンで表示。入力すれば検索できます
 Genie when minimising = 最小化時のジニー効果
 Into its place on the bar. Windows does not animate it meanwhile = バーの定位置へ。その間 Windows はアニメーションしません
+Sensitivity = 感度
+How long the pointer has to stay in the corner = ポインターを隅に留めておく時間

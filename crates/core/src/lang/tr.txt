@@ -604,3 +604,5 @@ Start fills the screen = Başlat ekranı kaplar
 Every app as a large icon; typing still searches = Her uygulama büyük bir simge olarak; yazmak yine arar
 Genie when minimising = Simge durumuna küçültürken cin
 Into its place on the bar. Windows does not animate it meanwhile = Çubuktaki yerine. Windows bu sırada canlandırmaz
+Sensitivity = Hassasiyet
+How long the pointer has to stay in the corner = İşaretçinin köşede ne kadar kalması gerektiği
