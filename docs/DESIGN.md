@@ -340,8 +340,10 @@ A folder is moved within its island like an app. Dragged out of it, it brings th
 are pinned if all of them are folders; everything else goes to the stash as before.
 
 Minimised windows can wait there too (`bar.minimised`, `State::minimised_on`), each as a small live picture of itself with the icon of
-its app in the corner; a click brings it back. The pictures are the same thumbnails of the window manager that the previews use
-(`compose/thumbs.rs`), which it also has for a window that is minimised. They do not belong to our glass, so they cannot move with it:
+its app in front of it, at its corner; a click brings it back. The pictures are the same thumbnails of the window manager that the previews use
+(`compose/thumbs.rs`), which it also has for a window that is minimised. They lie above everything we draw, so the icon is drawn once
+more on a small surface in their own tree (`Out::badges`, `thumbs::Badge`), which is why that tree's device paints with ours. They do
+not belong to our glass, so they cannot move with it:
 one on an island that moves or leaves is taken away at once and put back when the island is at rest (`Overlay::bar_pictures`,
 `Thumbs::keep`), and an island with pictures on it does not rise to the pointer.
 

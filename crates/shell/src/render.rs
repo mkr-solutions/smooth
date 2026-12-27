@@ -265,7 +265,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
-        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "menu-bin" => {
+        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "stack-waiting" | "menu-bin" => {
             let root = r"C:\Windows".to_string();
             for (path, newest) in [(root.clone(), true), (r"C:\Users\Public\Pictures".into(), false)] {
                 st.cfg.bar.add_folder(smooth_core::config::Folder { path, newest });
@@ -278,7 +278,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             };
             st.folder = smooth_core::folder::Listing::new(&path, found, false);
             match name {
-                "stack-bar" | "stack-bin" | "menu-bin" => {
+                "stack-bar" | "stack-bin" | "stack-waiting" | "menu-bin" => {
+                    if name == "stack-waiting" {
+                        // Windows that were put away wait next to the folders.
+                        st.cfg.bar.set_minimised(true);
+                        for w in st.wins.iter_mut().filter(|w| [21, 42, 62].contains(&w.hwnd)) {
+                            w.minimized = true;
+                        }
+                    }
                     st.cfg.bar.set_bin(name != "stack-bar");
                     st.bin = Some(3);
                     if name == "menu-bin" {
@@ -582,6 +589,10 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         for (_, r) in &out.thumbs {
             p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
+        }
+        // What lies on those pictures is above them here too.
+        for (_, _, b, r) in &out.badges {
+            p.image_fit(b, *r, 1.0);
         }
         if let Some((r, h)) = out.body {
             p.clip(r);

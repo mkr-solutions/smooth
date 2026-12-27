@@ -119,7 +119,7 @@ edge to themselves. *Settings → Bar → Come out over full-screen apps* turns 
 in it: files open, folders open in place, and anything can be dragged from there into another program. Right-click the folder to see the newest
 first (Downloads begins that way), to give it an icon of its own, or to take it off the bar. Drag folders to arrange them, and out of their
 island to move all of them along the bar. *Downloads* is one click away there, minimised windows can wait
-there as small pictures of themselves (*Settings → Bar → Apps*), and the **Recycle Bin** can stand at the end: drop files on it to
+there as small pictures of themselves behind the icon of their app (*Settings → Bar → Apps*), and the **Recycle Bin** can stand at the end: drop files on it to
 throw them away, right-click it to empty it (Windows asks first).
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses

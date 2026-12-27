@@ -266,7 +266,7 @@ impl Overlay {
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), st.cfg.look.liquid)?,
             wall: None,
             lens: Lens::new(gfx)?,
-            thumbs: Thumbs::new(show),
+            thumbs: Thumbs::new(gfx, show),
             thumbs_at: None,
             thumbs_for: vec![],
             thumbs_bar: vec![],
@@ -620,7 +620,7 @@ impl Overlay {
             self.thumbs_at = None;
             self.thumbs_for.clear();
             let list = self.wanted_pictures();
-            self.thumbs.show(&list, 9.0 * self.scale);
+            self.show_pictures(&list);
         }
 
         let k = self.scale;
@@ -688,6 +688,8 @@ impl Overlay {
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
         let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) }.max(least);
         // A picture on an island that moves or leaves would stay behind: it goes at once and comes back when the island is there.
+        // A picture whose icon has only now been loaded is shown anew, with it.
+        self.thumbs.badges(self.badges());
         let bar = self.bar_pictures();
         let old = std::mem::replace(&mut self.thumbs_bar, bar);
         let stays = &self.thumbs_bar;
@@ -768,6 +770,21 @@ impl Overlay {
             self.thumbs_at = Some(Instant::now() + Duration::from_secs_f32(genie::TIME));
         }
         flies
+    }
+    /// What lies on the pictures of windows: the icon of an app in front of its window on the bar.
+    fn badges(&self) -> Vec<smooth_compose::thumbs::Badge> {
+        let k = self.scale;
+        let on = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| &b.1);
+        on.flat_map(|s| {
+            let at = move |r: &Rect| px(r.offset(s.rect.x, s.rect.y), k);
+            s.page.out.badges.iter().map(move |(source, on, picture, r)| smooth_compose::thumbs::Badge { source: *source, on: at(on), picture: picture.clone(), at: at(r) })
+        })
+        .collect()
+    }
+    /// Show these pictures of windows, with what lies on them.
+    fn show_pictures(&mut self, list: &[(isize, Rect)]) {
+        self.thumbs.badges(self.badges());
+        self.thumbs.show(list, 9.0 * self.scale);
     }
     /// The pictures on islands that are on show and at rest as islands.
     fn bar_pictures(&self) -> Vec<(isize, Rect)> {
@@ -1146,7 +1163,7 @@ impl Overlay {
             self.thumbs_at = None;
             self.thumbs_for.clear();
             let list = self.wanted_pictures();
-            self.thumbs.show(&list, 9.0 * self.scale);
+            self.show_pictures(&list);
         }
         soon(self.thumbs_at);
         soon(self.thumbs.landed(now));

@@ -1,10 +1,16 @@
 //! Live pictures of other windows, drawn by the window manager on top of everything else in ours.
+use crate::gfx::Gfx;
+use crate::painter::Bitmap;
 use smooth_shapes::{rect, Rect};
 use std::ffi::c_void;
+use std::rc::Rc;
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM};
 use windows::Win32::System::LibraryLoader::*;
 use windows_numerics::Matrix3x2;
 
@@ -26,10 +32,11 @@ struct Tree {
 }
 
 impl Tree {
-    fn new(win: HWND) -> Option<Tree> {
+    /// `paints`: what small pictures of our own are painted with. Without it there are none of those.
+    fn new(win: HWND, paints: &ID2D1Device) -> Option<Tree> {
         unsafe {
             (|| -> Result<Tree> {
-                let dev: IDCompositionDesktopDevice = DCompositionCreateDevice2(None)?;
+                let dev: IDCompositionDesktopDevice = DCompositionCreateDevice2(paints).or_else(|_| DCompositionCreateDevice2(None))?;
                 let _target = dev.CreateTargetForHwnd(win, true)?;
                 let host = dev.CreateVisual()?;
                 _target.SetRoot(&host)?;
@@ -78,8 +85,35 @@ struct Flight {
     until: std::time::Instant,
 }
 
+/// A small picture of our own that lies on the picture of a window: whose window, where its picture is, what to
+/// draw and where, all in pixels of our window.
+#[derive(Clone)]
+pub struct Badge {
+    pub source: isize,
+    pub on: Rect,
+    pub picture: Rc<Bitmap>,
+    pub at: Rect,
+}
+impl Badge {
+    fn same(&self, o: &Badge) -> bool {
+        self.source == o.source && self.on == o.on && self.looks(o)
+    }
+    /// The same on its picture, wherever that is: a picture that only moves takes it along.
+    fn looks(&self, o: &Badge) -> bool {
+        let near = |a: f32, b: f32| (a - b).abs() < 1.5;
+        let (p, q) = ((self.at.x - self.on.x, self.at.y - self.on.y), (o.at.x - o.on.x, o.at.y - o.on.y));
+        Rc::ptr_eq(&self.picture, &o.picture) && near(p.0, q.0) && near(p.1, q.1) && near(self.at.w, o.at.w) && near(self.at.h, o.at.h)
+    }
+    /// Whether it lies on this picture.
+    fn lies(&self, source: isize, at: Rect) -> bool {
+        self.source == source && (self.on.w - at.w).abs() < 1.5 && (self.on.h - at.h).abs() < 1.5
+    }
+}
+
 pub struct Thumbs {
     win: HWND,
+    gfx: Rc<Gfx>,
+    badges: Vec<Badge>,
     flight: Option<Flight>,
     tree: Option<Tree>,
     shown: Vec<Pic>,
@@ -96,6 +130,8 @@ struct Pic {
     id: isize,
     /// Only with rounded corners.
     page: Option<IDCompositionVisual2>,
+    /// What lies on it, and where that is from its own corner.
+    badge: Option<(IDCompositionVisual2, (f32, f32))>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -123,8 +159,26 @@ fn settled(tree_valid: bool, wanted: &[(isize, Rect)], list: &[(isize, Rect)]) -
 }
 
 impl Thumbs {
-    pub fn new(win: isize) -> Thumbs {
-        Thumbs { win: HWND(win as _), flight: None, tree: None, shown: vec![], wanted: vec![] }
+    pub fn new(gfx: &Rc<Gfx>, win: isize) -> Thumbs {
+        Thumbs { win: HWND(win as _), gfx: gfx.clone(), badges: vec![], flight: None, tree: None, shown: vec![], wanted: vec![] }
+    }
+    /// What lies on the pictures that are shown from now on. A picture whose badge is another one now is taken away,
+    /// and comes back with the right one the next time the pictures are shown.
+    pub fn badges(&mut self, list: Vec<Badge>) {
+        if list.len() == self.badges.len() && list.iter().zip(&self.badges).all(|(a, b)| a.same(b)) {
+            return;
+        }
+        let old = std::mem::replace(&mut self.badges, list);
+        let now = self.badges.clone();
+        let changed = |source: isize, at: Rect| {
+            let of = |l: &[Badge]| l.iter().find(|b| b.lies(source, at)).cloned();
+            match (of(&old), of(&now)) {
+                (None, None) => false,
+                (Some(a), Some(b)) => !a.looks(&b),
+                _ => true,
+            }
+        };
+        self.keep(|source, at| !changed(source, at));
     }
     /// Whether the composition device, if created, is still valid.
     pub fn healthy(&self) -> bool {
@@ -135,7 +189,7 @@ impl Thumbs {
             self.tree = None;
         }
         if self.tree.is_none() {
-            self.tree = Tree::new(self.win);
+            self.tree = Tree::new(self.win, &self.gfx.paints());
         }
         self.tree.as_ref()
     }
@@ -349,8 +403,10 @@ impl Thumbs {
     fn drop_pic(&self, p: Pic) {
         unsafe {
             let _ = DwmUnregisterThumbnail(p.id);
-            if let (Some(v), Some(t)) = (p.page, &self.tree) {
-                let _ = t.host.RemoveVisual(&v);
+            if let Some(t) = &self.tree {
+                for v in p.page.iter().chain(p.badge.iter().map(|b| &b.0)) {
+                    let _ = t.host.RemoveVisual(v);
+                }
             }
         }
     }
@@ -372,6 +428,7 @@ impl Thumbs {
             let radius = radius.min(q.h / 7.0);
             let whole = RECT { left: 0, top: 0, right: size.cx, bottom: size.cy };
             if rounded {
+                let lies = self.badges.iter().find(|b| b.lies(src, at)).cloned();
                 if let (Some(f), Some(t)) = (shared(), self.tree()) {
                     const ENABLE_3D: u32 = 0x400_0000;
                     let p = DWM_THUMBNAIL_PROPERTIES {
@@ -387,13 +444,14 @@ impl Thumbs {
                         let v = IUnknown::from_raw(v);
                         if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
                             let _ = DwmUnregisterThumbnail(plain);
-                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                            let badge = lies.and_then(|b| Some((badge(t, &page, &b, (at.x - b.on.x, at.y - b.on.y)).ok()?, (b.at.x - b.on.x, b.at.y - b.on.y))));
+                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page), badge });
                         }
                         let _ = DwmUnregisterThumbnail(id);
                     }
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, k, id: plain, page: None, badge: None };
             p.put();
             Some(p)
         }
@@ -410,6 +468,10 @@ impl Pic {
     fn put(&self) {
         let q = self.fills;
         unsafe {
+            if let Some((v, (dx, dy))) = &self.badge {
+                let _ = v.SetOffsetX2((self.at.x + dx).round());
+                let _ = v.SetOffsetY2((self.at.y + dy).round());
+            }
             let _ = match &self.page {
                 Some(v) => v.SetTransform2(&Matrix3x2 { M11: self.k, M12: 0.0, M21: 0.0, M22: self.k, M31: q.x, M32: q.y }),
                 None => {
@@ -419,6 +481,43 @@ impl Pic {
                 }
             };
         }
+    }
+}
+
+/// Paint a small picture of our own and lay it on the picture of a window.
+fn badge(t: &Tree, on: &IDCompositionVisual2, b: &Badge, moved: (f32, f32)) -> Result<IDCompositionVisual2> {
+    unsafe {
+        let (w, h) = (b.at.w.round().max(1.0), b.at.h.round().max(1.0));
+        let surface = t.dev.CreateSurface(w as u32, h as u32, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED)?;
+        let mut from = POINT::default();
+        let dc: ID2D1DeviceContext = surface.BeginDraw(None, &mut from)?;
+        // The surface is a part of a larger one, so nothing is painted outside of what was handed out.
+        let to = D2D_RECT_F { left: from.x as f32, top: from.y as f32, right: from.x as f32 + w, bottom: from.y as f32 + h };
+        let painted = (|| -> Result<()> {
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                ..Default::default()
+            };
+            let p = &b.picture;
+            let img = dc.CreateBitmap(D2D_SIZE_U { width: p.w, height: p.h }, Some(p.bgra.as_ptr() as _), p.w * 4, &props)?;
+            dc.SetDpi(96.0, 96.0);
+            dc.SetTransform(&Matrix3x2::identity());
+            dc.PushAxisAlignedClip(&to, D2D1_ANTIALIAS_MODE_ALIASED);
+            dc.Clear(None);
+            dc.DrawBitmap(&img, Some(&to), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
+            dc.PopAxisAlignedClip();
+            Ok(())
+        })();
+        surface.EndDraw()?;
+        painted?;
+        let v = t.dev.CreateVisual()?;
+        v.SetContent(&surface)?;
+        v.SetOffsetX2((b.at.x + moved.0).round())?;
+        v.SetOffsetY2((b.at.y + moved.1).round())?;
+        t.host.AddVisual(&v, true, on)?;
+        Ok(v)
     }
 }
 

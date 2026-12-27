@@ -169,6 +169,8 @@ pub struct Out {
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
     pub thumbs: Vec<(isize, Rect)>,
+    /// What lies on one of those pictures: whose window, the picture's place, what to draw and where.
+    pub badges: Vec<(isize, Rect, Rc<Bitmap>, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// Text fields: where the text starts, how wide it is, its size.

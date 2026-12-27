@@ -565,6 +565,8 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
 /// How wide a minimised window is on the bar, and how large its picture is at most.
 const SHELF: f32 = 54.0;
 const SHOT: (f32, f32) = (46.0, 30.0);
+/// How large the icon of its app is in front of such a picture.
+const BADGE: f32 = 20.0;
 
 fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
     let all = &st.cfg.bar.folders;
@@ -594,13 +596,20 @@ fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SHELF, |ui, r| {
             let s = ui.spot(r.center(SHELF - 4.0, 34.0), &w.title, 9.0, Act::Window(w.hwnd));
             s.tip = Some(w.title.clone());
+            // A little up and to the left, for the icon of its app to stand out at the other corner.
+            let shot = r.center(SHOT.0, SHOT.1).offset(-2.0, -2.0);
             if let Some(id) = st.owner.get(&w.hwnd) {
                 s.alt = Act::Open(What::Menu(Menu::App(id.clone())));
-                // Whose window it is, in the corner of its picture. All there is to see while the picture is on its way.
-                let shot = r.center(SHOT.0, SHOT.1);
-                ui.picture(&IconRef::App(id.clone()), rect(shot.right() - 13.0, shot.bottom() - 12.0, 15.0, 15.0));
+                // Whose window it is, in front of its picture. All there is to see while the picture is on its way.
+                let icon = rect(shot.right() - 15.0, shot.bottom() - 15.0, BADGE, BADGE);
+                // Pictures of windows lie above everything that is drawn here, so the icon is drawn once more above them.
+                // An app without an icon has a letter, of which only a corner would be seen behind the picture.
+                if let Some(b) = ui.st.icon(id) {
+                    ui.p.image_fit(&b, icon, 1.0);
+                    ui.out.badges.push((w.hwnd, shot, b, icon));
+                }
             }
-            ui.out.thumbs.push((w.hwnd, r.center(SHOT.0, SHOT.1)));
+            ui.out.thumbs.push((w.hwnd, shot));
         });
     }
     if st.cfg.bar.bin {
