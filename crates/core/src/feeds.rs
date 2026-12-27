@@ -122,15 +122,30 @@ pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
     out
 }
 
-/// `"key" "value"` pairs anywhere in a Valve KeyValues file.
-pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+/// `"key" "value"` pairs anywhere in a Valve KeyValues file. A quote mark or a backslash inside one is written with a
+/// backslash before it: `"The \"Best\" Game"`, `"D:\\Games"`.
+pub fn vdf(text: &str, key: &str) -> Vec<String> {
+    // What stands between quote marks from here on, and what follows it.
+    fn quoted(s: &str) -> Option<(String, &str)> {
+        let s = &s[s.find('"')? + 1..];
+        let (mut out, mut chars) = (String::new(), s.char_indices());
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '"' => return Some((out, &s[i + 1..])),
+                '\\' => out.push(match chars.next()?.1 {
+                    'n' => '\n',
+                    't' => '\t',
+                    other => other,
+                }),
+                c => out.push(c),
+            }
+        }
+        None
+    }
     text.lines()
         .filter_map(|l| {
-            let mut q = l.split('"');
-            q.next()?;
-            let k = q.next()?;
-            q.next()?;
-            let v = q.next()?;
+            let (k, rest) = quoted(l)?;
+            let (v, _) = quoted(rest)?;
             k.eq_ignore_ascii_case(key).then_some(v)
         })
         .collect()
@@ -167,5 +182,8 @@ mod tests {
     #[test]
     fn reads_steam() {
         assert_eq!(vdf("\"AppState\"\n{\n\t\"appid\"\t\t\"322170\"\n\t\"name\"\t\t\"Geometry Dash\"\n}", "name"), ["Geometry Dash"]);
+        assert_eq!(vdf(r#"	"name"		"The \"Best\" Game""#, "name"), [r#"The "Best" Game"#]);
+        assert_eq!(vdf(r#"		"path"		"D:\\Games\\Steam""#, "path"), [r"D:\Games\Steam"]);
+        assert_eq!(vdf(r#"	"name"		"Half"#, "name"), [""; 0], "a line that ends in the middle is no pair");
     }
 }
