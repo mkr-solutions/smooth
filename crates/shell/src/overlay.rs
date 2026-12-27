@@ -187,6 +187,8 @@ pub struct Overlay {
     thumbs_for: Vec<(isize, Rect)>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
+    /// The same at the top, for a docked pill.
+    top_strip: Option<Strip>,
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
@@ -258,6 +260,7 @@ impl Overlay {
             thumbs_for: vec![],
             strip: None,
             strip_at: None,
+            top_strip: None,
             bar: vec![],
             carriers: vec![],
             pop: None,
@@ -321,6 +324,17 @@ impl Overlay {
         Ok(())
     }
 
+    /// Keep maximised windows from under a docked pill: they begin below it. Windows knows a strip by its window, and the
+    /// one that shows things already has the strip of the bar.
+    pub fn reserve_top(&mut self, on: bool) {
+        if !on {
+            self.top_strip = None;
+            return;
+        }
+        let height = (layout::DOCK * self.scale).round() as i32;
+        self.top_strip.get_or_insert_with(|| Strip::new(self.input, win::STRIP)).set(&self.m, true, height);
+        self.strip_at = Some(Instant::now());
+    }
     /// Keep maximised windows off the bar.
     pub fn reserve(&mut self, st: &State, on: bool) {
         if !on {
@@ -334,7 +348,14 @@ impl Overlay {
     }
     /// Re-apply the reserved strip if Explorer dropped it from this screen's work area.
     pub fn check_strip(&mut self, st: &State) {
-        if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        if self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        let dock = (layout::DOCK * self.scale).round() as i32;
+        if self.top_strip.is_some() && smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, true, dock)) {
+            self.reserve_top(true);
+        }
+        if self.strip.is_none() {
             return;
         }
         let height = (layout::STRIP * self.scale).round() as i32;
@@ -352,6 +373,7 @@ impl Overlay {
         }
     }
     pub fn forget_strip(&mut self) {
+        self.top_strip = None;
         self.strip = None;
         self.strip_at = None;
     }
@@ -693,6 +715,10 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
+        if i == Island::Pill && st.docked() {
+            // A pointer that comes close to the pill at the top means it.
+            return rect(r.x - layout::NEAR, 0.0, r.w + 2.0 * layout::NEAR, r.h + layout::NEAR / 2.0);
+        }
         let corner = i == Island::ShowDesktop && r.right() > self.ctx.w - layout::MARGIN - 1.0;
         let r = if corner { rect(r.x, r.y, self.ctx.w - r.x, r.h) } else { r };
         match st.edge_of(i) {
@@ -750,7 +776,7 @@ impl Overlay {
             let f = self.surface(s)?;
             let below = || {
                 let What::Island(i) = f.what else { return None };
-                self.to_the_edge(st, i, f.rect).contains(x, y).then(|| ((x - f.rect.x).min(f.rect.w - 1.0), f.rect.h / 2.0))
+                self.to_the_edge(st, i, f.rect).contains(x, y).then(|| ((x - f.rect.x).clamp(0.0, f.rect.w - 1.0), f.rect.h / 2.0))
             };
             let (lx, ly) = f.local(x, y).or_else(below)?;
             Some((s, f.page.hit(lx, ly)))
@@ -1024,6 +1050,7 @@ impl Overlay {
 impl Drop for Overlay {
     fn drop(&mut self) {
         self.thumbs.clear();
+        self.top_strip = None;
         self.strip = None;
         crate::uia::forget(self.input);
         crate::drop::refuse(self.input);

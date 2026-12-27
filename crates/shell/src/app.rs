@@ -1383,8 +1383,10 @@ impl App {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        let top = c.bar.island_space && self.st.docked() && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
+            s.reserve_top(top);
         }
     }
 
@@ -2219,7 +2221,12 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.pill_on_top != now.bar.pill_on_top || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size
+            || was.bar.edge != now.bar.edge
+            || was.bar.pill_on_top != now.bar.pill_on_top
+            || was.bar.island_black != now.bar.island_black
+            || was.bar.all_screens != now.bar.all_screens
+        {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
@@ -2229,7 +2236,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.island_space)
         };
         if g(&was) != g(&now) {
             self.take_over();

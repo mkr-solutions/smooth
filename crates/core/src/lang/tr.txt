@@ -574,3 +574,7 @@ Top right = Sağ üst
 Bottom left = Sol alt
 Bottom right = Sağ alt
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = İşaretçiyi ekranın bir köşesine itin, bu gerçekleşir. Tam ekran olan bir şeyin üzerinde olmaz.
+Black island = Siyah ada
+Black like the edge of the screen, not glass = Cam değil, ekran kenarı gibi siyah
+Keep space for the island = Ada için yer ayır
+Maximised windows start below it = Büyütülmüş pencereler onun altında başlar

@@ -14,6 +14,8 @@ pub const MARGIN: f32 = 8.0;
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// How far the glass of a docked pill runs past the edge of the screen. More than any corner is round.
 pub const DOCK: f32 = 32.0;
+/// How far beside a docked pill the pointer already has it. Half as far below, where windows have their own things.
+pub const NEAR: f32 = 22.0;
 /// How large the two pieces are that round a docked pill off towards the edge.
 pub const EAR: f32 = 6.0;
 

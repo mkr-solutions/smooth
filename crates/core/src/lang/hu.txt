@@ -572,3 +572,7 @@ Top right = Jobb felső
 Bottom left = Bal alsó
 Bottom right = Jobb alsó
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Tolja a mutatót a képernyő egyik sarkába, és ez történik. Teljes képernyős tartalom fölött nem.
+Black island = Fekete sziget
+Black like the edge of the screen, not glass = Fekete, mint a képernyő széle, nem üveg
+Keep space for the island = Hely fenntartása a szigetnek
+Maximised windows start below it = A teljes méretű ablakok alatta kezdődnek

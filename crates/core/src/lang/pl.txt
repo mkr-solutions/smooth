@@ -571,3 +571,7 @@ Top right = Prawy górny
 Bottom left = Lewy dolny
 Bottom right = Prawy dolny
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Przesuń wskaźnik w róg ekranu, a to się stanie. Nie nad czymś na pełnym ekranie.
+Black island = Czarna wyspa
+Black like the edge of the screen, not glass = Czarna jak krawędź ekranu, nie szklana
+Keep space for the island = Zostaw miejsce na wyspę
+Maximised windows start below it = Zmaksymalizowane okna zaczynają się pod nią

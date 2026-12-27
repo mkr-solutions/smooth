@@ -56,17 +56,22 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = if i == Island::Pill { pill_height(st) } else { H };
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let mut f = Flow { ui: None, sh, c: st.pal_of(&What::Island(i)), x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
-        // The clock of a docked pill is a small thing at the top of the screen.
-        Pill::Idle if st.docked() => 32.0,
+        // A docked pill is a small thing at the top of the screen, unless it has something to say.
+        p if st.docked() && quiet(&p) => 32.0,
         _ => PILL_H,
     }
+}
+/// What a docked pill shows for as long as it likes: the clock, and something small next to it. The rest is news,
+/// and comes out as large as anywhere.
+fn quiet(p: &Pill) -> bool {
+    matches!(p, Pill::Idle | Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Agents)
 }
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
@@ -576,11 +581,71 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
+    let clock = |f: &mut Flow| f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+    // Up there it is the clock of the screen. One small thing may stand on either side of it, both sides as wide, so that
+    // the clock stays in the middle.
     match st.pill() {
-        // Up there it is the clock of the screen.
+        Pill::Media if st.docked() => {
+            let Some(t) = &st.track else { return };
+            f.gap(9.0);
+            f.add(20.0, |ui, r| {
+                let r = r.center(20.0, 20.0);
+                match &st.cover {
+                    Some(k) => ui.p.image(&k.1, r, 6.0, 1.0),
+                    None => ui.picture(&IconRef::App(t.app.clone()), r),
+                }
+            });
+            f.gap(13.0);
+            clock(f);
+            f.gap(13.0);
+            f.add(20.0, |ui, r| ui.out.wave = Some((r.center(18.0, 14.0), music_color(st))));
+            f.gap(9.0);
+        }
+        Pill::Timer if st.docked() => {
+            let Some(t) = &st.timer else { return };
+            let left = t.left().as_secs_f32();
+            let w = f.sh.measure(&countdown(t.total), 12.5, 600, None).0.ceil() + 2.0;
+            f.gap(11.0);
+            f.add(w, |ui, r| ui.p.ring(r.cx(), r.cy(), 7.5, 2.4, left / t.total.max(1) as f32, c.accent, c.track));
+            f.gap(10.0);
+            clock(f);
+            f.gap(10.0);
+            f.add(w, |ui, r| ui.center(&countdown(left.ceil() as i64), r, 12.5, 600, if t.paused.is_some() { c.dim } else { c.text }));
+            f.gap(11.0);
+        }
+        Pill::Next(start, _) if st.docked() => {
+            let min = (start - st.now + 59) / 60;
+            let when = if min > 0 { format!("{min} {}", tr("min")) } else { tr("now").to_string() };
+            let w = f.sh.measure(&when, 12.0, 600, None).0.ceil() + 2.0;
+            f.gap(11.0);
+            f.add(w, |ui, r| ui.p.icon(g::CALENDAR, r, 13.0, c.accent));
+            f.gap(10.0);
+            clock(f);
+            f.gap(10.0);
+            f.add(w, |ui, r| ui.center(&when, r, 12.0, 600, c.dim));
+            f.gap(11.0);
+        }
+        Pill::Agents if st.docked() => {
+            let list = st.busy_agents();
+            let Some(a) = list.first() else { return };
+            let col = if a.phase.waits() { c.warn } else { c.dim };
+            f.gap(9.0);
+            f.add(20.0, |ui, r| match st.t3() {
+                Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(18.0, 18.0)),
+                None => ui.p.icon(g::CODE, r, 13.0, c.dim),
+            });
+            f.gap(13.0);
+            clock(f);
+            f.gap(13.0);
+            f.add(20.0, |ui, r| match list.len() {
+                1 => ui.p.circle(r.cx(), r.cy(), 3.5, col),
+                n => ui.center(&n.to_string(), r, 12.0, 600, col),
+            });
+            f.gap(9.0);
+        }
         Pill::Idle if st.docked() => {
             f.gap(30.0);
-            f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+            clock(f);
             // What was dropped on it is still there.
             let held = st.stash.shown(false).count();
             if held > 0 {

@@ -204,8 +204,25 @@ of the top edge, docked, and the others close up. Everything that asked for the 
 (`State::edge_of`) or of a place on the screen (`layout::edge_at`): what grows out of the pill grows down, what opens next to it opens
 below it. Start is far from there, so it opens over the apps, as it does with floating panels.
 
-It is all the same pill: with nothing to say it shows the time, which the status island then leaves out, and a pointer that rests on it
-opens Home, as one that carries files always did. Nothing has to be clicked, and it closes when the pointer leaves.
+It is all the same pill, but a small one. It always shows the time, which the status island then leaves out, in the middle of the screen,
+and at most one small thing on either side of it: the cover and the bars of what is playing, the ring and the rest of a timer, the next
+event and how far off it is (`quiet` in `views/bar.rs`). Both sides are as wide, so the clock does not move. Only news is as large as it is
+on the bar: a notification, the volume, a code, a screenshot.
+
+A pointer that comes close opens Home, as one that carries files always did: beside the pill and just below it counts too
+(`layout::NEAR`, in `Overlay::to_the_edge`), and it only has to be there longer than it takes to pass by. Nothing has to be clicked, and
+it closes when the pointer leaves.
+
+Home under a docked pill is not one long panel but pages (`Leaf`, `State::leaves`): what is playing, the calendar, the timer, the stash,
+to-dos, notifications, each only if it is switched on, and one at a time. Its head is as high as the pill and has the clock in the same
+place, so the pill seems to grow. A row of small icons at the bottom chooses the page, and so does the wheel, except over a list that has
+more to show. The page stays the one that was looked at last; something dropped on the pill, or the key for notifications, turns to
+theirs.
+
+*Black island* makes the pill, and what grows out of it, black instead of glass (`State::black`, `Palette::ink`): then it is a piece of the
+edge of the screen, like the island of a phone. Each surface asks for its own colours (`Ui::on`, `State::pal_of`), because what is on black
+is light whatever the theme. *Keep space for the island* keeps maximised windows below it with a strip of its own at the top
+(`Overlay::reserve_top`), which is how a menu bar keeps windows from under a notch. Without it the pill lies over whatever is there.
 
 Files and text can be dropped on the pill, wherever it is. They go to the stash and can be dragged out of Home again. Somebody who
 does not want to see in Home what they copied (*Home panel → Stash* off) still has a tray: what was dropped is marked as such

@@ -574,3 +574,7 @@ Top right = 右上
 Bottom left = 左下
 Bottom right = 右下
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = ポインターを画面の隅に押し込むと実行されます。全画面表示の上では実行されません。
+Black island = 黒いアイランド
+Black like the edge of the screen, not glass = ガラスではなく、画面の縁のような黒
+Keep space for the island = アイランド用のスペースを確保
+Maximised windows start below it = 最大化したウィンドウはその下から始まります

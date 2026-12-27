@@ -153,6 +153,11 @@ impl Palette {
         self.rim = Color::WHITE.alpha(if self.dark { 0.42 } else { 0.9 });
         self
     }
+    /// Nothing comes through and nothing shines: a piece of the black edge of the screen. What is on it is light.
+    pub fn ink(accent: Color) -> Self {
+        let p = Self::new(true, accent, 0.95);
+        Self { tint: (Color::BLACK, Color::BLACK), solid: Color::BLACK, rim: Color::WHITE.alpha(0.07), ..p }
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -239,6 +244,12 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn ink_is_black_whatever_the_theme() {
+        let p = Palette::ink(rgb(0x2f9bff));
+        assert!(p.dark && p.tint == (Color::BLACK, Color::BLACK) && p.tint.0.a == 1.0);
+        assert_eq!((p.text, p.accent), (Palette::new(true, rgb(0x2f9bff), 0.5).text, rgb(0x2f9bff)));
     }
     #[test]
     fn liquid_glass_is_clearer_and_only_that() {

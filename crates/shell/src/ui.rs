@@ -204,6 +204,10 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         Ui { p, st, c: st.pal, out: Out::default(), ctx }
     }
+    /// For this view, which may have colours of its own.
+    pub fn on(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx, w: &What) -> Self {
+        Ui { c: st.pal_of(w), ..Self::new(p, st, ctx) }
+    }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }
     }

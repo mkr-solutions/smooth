@@ -37,6 +37,7 @@ pub enum Backdrop {
     Solid,
 }
 
+#[derive(Clone)]
 pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,

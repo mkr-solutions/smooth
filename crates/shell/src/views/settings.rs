@@ -260,6 +260,10 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             if cfg.bar.edge == Edge::Bottom {
                 l.toggle(tr("Island at the top"), tr("The pill leaves the bar and becomes part of the top edge of the screen"), cfg.bar.pill_on_top, |c| c.bar.pill_on_top ^= true);
+                if cfg.bar.pill_on_top {
+                    l.toggle(tr("Black island"), tr("Black like the edge of the screen, not glass"), cfg.bar.island_black, |c| c.bar.island_black ^= true);
+                    l.toggle(tr("Keep space for the island"), tr("Maximised windows start below it"), cfg.bar.island_space, |c| c.bar.island_space ^= true);
+                }
             }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {

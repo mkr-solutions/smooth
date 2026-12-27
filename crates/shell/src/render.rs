@@ -86,6 +86,29 @@ pub fn run(args: &[String]) -> Result<()> {
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
+    // Any view with the pill at the top, in black, and one of the pages of Home under it.
+    if let Some(rest) = name.strip_prefix("black-") {
+        (st.cfg.bar.pill_on_top, st.cfg.bar.island_black) = (true, true);
+        return pick(st, rest);
+    }
+    if let Some(rest) = name.strip_prefix("leaf-") {
+        st.cfg.bar.pill_on_top = true;
+        st.code = None;
+        st.leaf = match rest {
+            "now" => Leaf::Now,
+            "quiet" => {
+                st.track = None;
+                Leaf::Now
+            }
+            "day" => Leaf::Day,
+            "timer" => Leaf::Timer,
+            "stash" => Leaf::Keep(Tab::Stash),
+            "todo" => Leaf::Keep(Tab::Todo),
+            "notes" => Leaf::Keep(Tab::Notes),
+            _ => return None,
+        };
+        return Some(vec![What::Home]);
+    }
     // Any view in liquid glass.
     if let Some(rest) = name.strip_prefix("liquid-") {
         st.cfg.look.liquid = true;
@@ -173,10 +196,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" => {
             st.cfg.bar.pill_on_top = true;
             st.code = None;
             match name {
+                "docked-timer" => {
+                    st.track = None;
+                    st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1114), paused: None, focus: true });
+                }
+                "docked-next" => {
+                    st.track = None;
+                    st.agents = None;
+                }
                 "docked" => {
                     st.track = None;
                     st.events.clear();
@@ -459,12 +490,17 @@ fn agent(title: &str, phase: Phase) -> Agent {
     Agent { id: title.into(), title: title.into(), project: "Notes".into(), run: String::new(), phase }
 }
 
-fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+fn glass(p: &mut Painter, st: &State, w: &What, r: Rect, radius: f32) {
+    let black = st.black(w);
+    let pal = st.pal_if(black);
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
-    p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
+    p.fill_gradient(r, radius, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
+    if black {
+        return p.stroke(r, radius, 1.0, pal.rim);
+    }
     if st.cfg.look.liquid {
         let light = if st.pal.dark { 0.10 } else { 0.32 };
         p.fill_gradient(r, radius, &[(0.0, Color::WHITE.alpha(light)), ((30.0 / r.h).min(1.0), Color::WHITE.alpha(0.0)), (1.0, Color::WHITE.alpha(0.0))], false);
@@ -477,7 +513,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
-        let mut ui = Ui::new(p, st, ctx);
+        let mut ui = Ui::on(p, st, ctx, w);
         views::draw(&mut ui, w);
         out = ui.out;
         if let Some((r, q)) = out.ring {
@@ -543,18 +579,18 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                     let what = What::Island(i);
                     if st.edge_of(i) == Edge::Top && st.docked() {
                         // Its glass goes on beyond the edge.
-                        glass(p, st, rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
+                        glass(p, st, &what, rect(r.x, r.y - layout::DOCK, r.w, r.h + layout::DOCK), views::docked_radius(&what, r.h));
                         view(p, st, ctx, &what, r);
                         continue;
                     }
                     let r = r.offset(0.0, h - ctx.h);
-                    glass(p, st, r, views::radius(&what, r.h));
+                    glass(p, st, &what, r, views::radius(&what, r.h));
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, x, r, views::radius(x, r.h));
                 view(p, st, ctx, x, r);
             }
         }

@@ -249,6 +249,10 @@ pub struct Bar {
     pub floating_panels: bool,
     /// The pill is not in the row: it sits at the top edge of the screen, as if it were a part of it.
     pub pill_on_top: bool,
+    /// Up there it is black, like the edge of the screen it is a part of, and not glass.
+    pub island_black: bool,
+    /// Maximised windows begin below a docked pill, as they end above the bar.
+    pub island_space: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -466,6 +470,8 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             pill_on_top: false,
+            island_black: false,
+            island_space: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,

@@ -575,3 +575,7 @@ Top right = Trên bên phải
 Bottom left = Dưới bên trái
 Bottom right = Dưới bên phải
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Đẩy con trỏ vào một góc màn hình thì việc này xảy ra. Không áp dụng trên nội dung toàn màn hình.
+Black island = Đảo màu đen
+Black like the edge of the screen, not glass = Đen như viền màn hình, không phải kính
+Keep space for the island = Chừa chỗ cho đảo
+Maximised windows start below it = Cửa sổ phóng to bắt đầu bên dưới nó

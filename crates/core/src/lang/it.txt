@@ -571,3 +571,7 @@ Top right = In alto a destra
 Bottom left = In basso a sinistra
 Bottom right = In basso a destra
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Spingi il puntatore in un angolo dello schermo e succede questo. Non sopra qualcosa a schermo intero.
+Black island = Isola nera
+Black like the edge of the screen, not glass = Nera come il bordo dello schermo, non di vetro
+Keep space for the island = Riserva spazio per l’isola
+Maximised windows start below it = Le finestre ingrandite iniziano sotto

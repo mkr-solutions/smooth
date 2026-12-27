@@ -573,3 +573,7 @@ Top right = 오른쪽 위
 Bottom left = 왼쪽 아래
 Bottom right = 오른쪽 아래
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = 포인터를 화면 모서리로 밀면 실행됩니다. 전체 화면 위에서는 실행되지 않습니다.
+Black island = 검은색 아일랜드
+Black like the edge of the screen, not glass = 유리가 아닌 화면 가장자리 같은 검은색
+Keep space for the island = 아일랜드 공간 확보
+Maximised windows start below it = 최대화된 창이 그 아래에서 시작됩니다

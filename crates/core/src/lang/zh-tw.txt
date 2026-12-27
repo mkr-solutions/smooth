@@ -574,3 +574,7 @@ Top right = 右上角
 Bottom left = 左下角
 Bottom right = 右下角
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = 將指標推到螢幕角落即可觸發。全螢幕內容上方不會觸發。
+Black island = 黑色動態島
+Black like the edge of the screen, not glass = 像螢幕邊緣一樣的黑色，而不是玻璃
+Keep space for the island = 為動態島保留空間
+Maximised windows start below it = 最大化的視窗從它下方開始

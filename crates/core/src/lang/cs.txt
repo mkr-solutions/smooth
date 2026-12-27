@@ -572,3 +572,7 @@ Top right = Vpravo nahoře
 Bottom left = Vlevo dole
 Bottom right = Vpravo dole
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Zatlačte ukazatel do rohu obrazovky a stane se to. Ne nad ničím, co je na celou obrazovku.
+Black island = Černý ostrov
+Black like the edge of the screen, not glass = Černý jako okraj obrazovky, ne sklo
+Keep space for the island = Ponechat místo pro ostrov
+Maximised windows start below it = Maximalizovaná okna začínají pod ním

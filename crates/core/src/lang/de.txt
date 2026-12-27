@@ -572,3 +572,7 @@ Top right = Oben rechts
 Bottom left = Unten links
 Bottom right = Unten rechts
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Schieben Sie den Zeiger in eine Ecke des Bildschirms, und das geschieht. Nicht über etwas im Vollbild.
+Black island = Schwarze Insel
+Black like the edge of the screen, not glass = Schwarz wie der Bildschirmrand, kein Glas
+Keep space for the island = Platz für die Insel freihalten
+Maximised windows start below it = Maximierte Fenster beginnen darunter

@@ -572,3 +572,7 @@ Top right = En haut à droite
 Bottom left = En bas à gauche
 Bottom right = En bas à droite
 Push the pointer into a corner of the screen and this happens. Not over anything that is full screen. = Poussez le pointeur dans un coin de l’écran et cela se produit. Pas au-dessus de ce qui est en plein écran.
+Black island = Île noire
+Black like the edge of the screen, not glass = Noire comme le bord de l’écran, pas en verre
+Keep space for the island = Garder de la place pour l’île
+Maximised windows start below it = Les fenêtres agrandies commencent en dessous

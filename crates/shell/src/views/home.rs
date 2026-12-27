@@ -11,6 +11,11 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// Under a docked pill. Its head is as high as the pill, so the clock stays where it was.
+const LEAF_W: f32 = 372.0;
+const HEAD: f32 = 32.0;
+const SIDE: f32 = 14.0;
+const LEAVES: f32 = 24.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -18,6 +23,12 @@ fn tabs(st: &State) -> Vec<Tab> {
 }
 /// The tab on show; the chosen one may have been switched off.
 fn tab(st: &State) -> Option<Tab> {
+    if st.docked() {
+        return match st.leaf() {
+            Leaf::Keep(t) => Some(t),
+            _ => None,
+        };
+    }
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
@@ -38,7 +49,32 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
+fn leaf_height(st: &State, l: Leaf) -> f32 {
+    match l {
+        Leaf::Now if st.visible_track().is_some() => 116.0,
+        Leaf::Now => 46.0,
+        Leaf::Day => 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 36.0,
+        Leaf::Timer => 52.0,
+        Leaf::Keep(_) => LIST,
+    }
+}
+fn leaf_face(st: &State, l: Leaf) -> (char, &'static str) {
+    match l {
+        Leaf::Now if st.visible_track().is_some() => (g::HEADPHONES, tr("Music")),
+        Leaf::Now => (g::HOME, tr("Home")),
+        Leaf::Day => (g::CALENDAR, tr("Calendar")),
+        Leaf::Timer => (g::TIMER, tr("Timer")),
+        Leaf::Keep(Tab::Stash) => (g::STASH, tr("Stash")),
+        Leaf::Keep(Tab::Todo) => (g::TODO, tr("To do")),
+        Leaf::Keep(Tab::Notes) => (g::BELL, tr("Notifications")),
+    }
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if st.docked() {
+        let row = if st.leaves().len() > 1 { 6.0 + LEAVES } else { 0.0 };
+        return (LEAF_W, (HEAD + 4.0 + leaf_height(st, st.leaf()) + row + SIDE - 2.0).min(ctx.h - 24.0));
+    }
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if st.visible_track().is_some() {
@@ -59,8 +95,82 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     (W, y.min(ctx.h - 24.0))
 }
 
+/// Under a docked pill there is one thing at a time, and a row to choose it from. The wheel turns the pages too.
+fn leaves(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    let head = a.cut_top(HEAD);
+    ui.center(&st.clock(minutes(st.now)), head, 13.5, 600, c.text);
+    ui.text(&capital(&long_date(st.today())), rect(head.x + SIDE + 2.0, head.y, head.w / 2.0 - SIDE - 34.0, head.h), 12.0, 400, c.dim);
+    let mut right = rect(head.cx() + 34.0, head.y, head.w / 2.0 - 34.0 - 8.0, head.h);
+    ui.icon_button(right.cut_right(28.0).center(26.0, 26.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+    if let Some(r) = st.update.newer() {
+        let b = right.cut_right(30.0).center(24.0, 24.0);
+        ui.p.fill(b, 12.0, c.accent.alpha(0.18));
+        ui.p.icon(g::DOWNLOAD, b, 12.0, c.accent);
+        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 12.0, Act::Open(What::Update));
+    }
+    let mut a = a.inset(SIDE, 0.0);
+    a.cut_top(4.0);
+    a.cut_bottom(SIDE - 2.0);
+    let (all, on) = (st.leaves(), st.leaf());
+    if all.len() > 1 {
+        let mut row = a.cut_bottom(LEAVES).center(all.len() as f32 * 34.0, LEAVES);
+        a.cut_bottom(6.0);
+        for l in all {
+            let q = row.cut_left(34.0).center(30.0, LEAVES);
+            let (glyph, name) = leaf_face(st, l);
+            if l == on {
+                ui.p.fill(q, LEAVES / 2.0, c.track);
+            }
+            ui.p.icon(glyph, q, 13.0, if l == on { c.text } else { c.faint });
+            if l == Leaf::Keep(Tab::Notes) && l != on && st.unread() > 0 {
+                ui.p.circle(q.cx() + 8.0, q.y + 6.0, 2.5, c.accent);
+            }
+            ui.spot(q, name, LEAVES / 2.0, Act::Leaf(l)).role = Role::Radio(l == on);
+        }
+    }
+    match on {
+        Leaf::Now if st.visible_track().is_some() => media(ui, a),
+        Leaf::Now => ui.center(&greeting(st), a, 16.0, 600, c.text),
+        Leaf::Day => calendar(ui, a),
+        Leaf::Timer => timer(ui, a),
+        Leaf::Keep(t) => kept(ui, a, t),
+    }
+}
+
+/// A list of things that are kept, or what to say when there are none.
+fn kept(ui: &mut Ui, mut list: Rect, on: Tab) {
+    let st = ui.st;
+    if on == Tab::Todo {
+        ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
+        list.cut_bottom(6.0);
+    }
+    let rows = rows(st, on);
+    if rows == 0 {
+        match on {
+            Tab::Stash if !st.stash_shown() => ui.empty(list, g::STASH, tr("Drop it here"), tr("Files and text wait here until you drag them out")),
+            Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
+            Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
+            Tab::Notes if st.notes_denied => {
+                ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
+                let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
+                ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
+            }
+            Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+        }
+    } else {
+        // Under the stash and the notifications are buttons for all of them. A tray has none.
+        let extra = if on == Tab::Todo || on == Tab::Stash && !st.stash_shown() { 0.0 } else { 34.0 };
+        ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+    }
+}
+
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if st.docked() {
+        return leaves(ui);
+    }
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut head = a.cut_top(50.0);
@@ -105,30 +215,9 @@ pub fn draw(ui: &mut Ui) {
             ui.segments(a.cut_top(36.0), &items);
             a.cut_top(10.0);
         }
-        let mut list = a.cut_top(LIST);
+        let list = a.cut_top(LIST);
         a.cut_top(10.0);
-        if on == Tab::Todo {
-            ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
-            list.cut_bottom(6.0);
-        }
-        let rows = rows(st, on);
-        if rows == 0 {
-            match on {
-                Tab::Stash if !st.stash_shown() => ui.empty(list, g::STASH, tr("Drop it here"), tr("Files and text wait here until you drag them out")),
-                Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
-                Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
-                Tab::Notes if st.notes_denied => {
-                    ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
-                    let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
-                    ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
-                }
-                Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
-            }
-        } else {
-            // Under the stash and the notifications are buttons for all of them. A tray has none.
-            let extra = if on == Tab::Todo || on == Tab::Stash && !st.stash_shown() { 0.0 } else { 34.0 };
-            ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
-        }
+        kept(ui, list, on);
     }
     if h.calendar {
         calendar(ui, a);
@@ -251,7 +340,8 @@ fn timer(ui: &mut Ui, r: Rect) {
     let m = st.cfg.home.focus_minutes;
     ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
     a.cut_right(8.0);
-    for n in [15, 5] {
+    // Where there is little room, one length is enough: the field takes any.
+    for n in [15, 5].into_iter().take(if r.w < 400.0 { 1 } else { 2 }) {
         ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} {}", tr("min")), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} {}", tr("Timer"), tr("min"));
         a.cut_right(6.0);
     }

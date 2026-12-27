@@ -55,8 +55,8 @@ impl Grab {
 /// How close to the middle of an app another one has to be held, and for how long, until they come together.
 const OVER: f32 = 10.0;
 const HOLD: u64 = 220;
-/// How long the pointer rests on a docked pill before it opens.
-const OPEN: u64 = 220;
+/// How long the pointer is at a docked pill before it opens: longer than it takes to pass by.
+const OPEN: u64 = 70;
 /// How far out of its folder an app has to be dragged to leave it.
 const OUT: f32 = 14.0;
 /// Pointer travel that turns a click into a drag.
@@ -796,6 +796,21 @@ impl App {
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
+        // Home under a docked pill is pages, and the wheel turns them, except over a list that has more to show.
+        let pages = self.st.docked()
+            && self.screens[n].surface(slot).is_some_and(|s| {
+                let list = s.page.out.body.is_some_and(|(r, total)| total > r.h + 1.0 && r.offset(s.rect.x, s.rect.y).contains(x, y));
+                s.what == What::Home && !list
+            });
+        if pages {
+            self.turned += delta;
+            let steps = self.turned / 120;
+            if steps != 0 {
+                self.turned -= steps * 120;
+                self.turn_to(self.st.turned(-steps));
+            }
+            return;
+        }
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;
@@ -1235,12 +1250,12 @@ impl App {
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Notifications => {
-                if self.panel() == Some(&What::Home) && self.st.tab != Tab::Notes {
+                if self.panel() == Some(&What::Home) && !self.st.on_tab(Tab::Notes) {
                     self.set_field(None);
-                    self.st.tab = Tab::Notes;
+                    self.st.show_tab(Tab::Notes);
                     self.open(What::Home, Some(self.here()), None);
                 } else {
-                    self.st.tab = Tab::Notes;
+                    self.st.show_tab(Tab::Notes);
                     toggle(self, What::Home, false);
                 }
             }
@@ -1431,7 +1446,8 @@ impl App {
                 // The pill is a place to put things down, whether or not the stash is on show: then it is a tray.
                 if on_pill && !self.st.bringing && self.panel().is_none_or(|w| *w == What::Home) {
                     self.st.bringing = true;
-                    (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
+                    self.st.show_tab(Tab::Stash);
+                    self.st.day = self.st.today();
                     self.dirty |= topic::VIEW | topic::LISTS;
                     if let (true, m, Some(r)) = (self.shown.panel.is_none(), self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
@@ -1449,7 +1465,7 @@ impl App {
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep_dropped(StashKind::Text(t));
         }
-        self.st.tab = Tab::Stash;
+        self.st.show_tab(Tab::Stash);
         self.after(Tick::Unhover, 1200);
     }
     /// Asked for by a screen reader.

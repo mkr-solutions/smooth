@@ -26,6 +26,17 @@ pub struct At {
 }
 
 impl App {
+    /// Another page of Home under a docked pill.
+    pub fn turn_to(&mut self, l: Leaf) {
+        if l != self.st.leaf() {
+            self.set_field(None);
+            self.st.leaf = l;
+            if let Leaf::Keep(t) = l {
+                self.st.tab = t;
+            }
+            self.dirty |= topic::VIEW;
+        }
+    }
     pub fn show_desktop(&mut self) {
         self.close(false);
         if !taskbar::toggle_desktop() {
@@ -188,6 +199,7 @@ impl App {
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
+            Act::Leaf(l) => self.turn_to(l),
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),

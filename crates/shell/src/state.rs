@@ -82,6 +82,17 @@ pub enum Menu {
     Tray(Option<u32>, String),
 }
 
+/// A page of Home under a docked pill, which shows one thing at a time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaf {
+    /// What is playing, or a greeting.
+    #[default]
+    Now,
+    Day,
+    Timer,
+    Keep(Tab),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
@@ -195,6 +206,7 @@ pub enum Act {
     TimerPause,
     TimerStop,
     Tab(Tab),
+    Leaf(Leaf),
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
@@ -432,6 +444,8 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    /// The page of Home under a docked pill that was chosen.
+    pub leaf: Leaf,
     /// Something is being dragged onto the pill from another program.
     pub bringing: bool,
     pub day: Date,
@@ -519,6 +533,7 @@ impl State {
             recent: vec![],
             timer: None,
             tab: Tab::Stash,
+            leaf: Leaf::Now,
             bringing: false,
             day: Date::of(now),
             month: false,
@@ -558,6 +573,21 @@ impl State {
             p
         }
     }
+    /// Whether this is black and not glass: a docked pill that is to be so, and what it opens.
+    pub fn black(&self, w: &What) -> bool {
+        let pills = matches!(w, What::Island(Island::Pill)) || *w != What::Start && crate::overlay::panel_owner(w) == Some(Island::Pill);
+        self.cfg.bar.island_black && self.docked() && pills
+    }
+    pub fn pal_if(&self, black: bool) -> Palette {
+        if black {
+            Palette::ink(self.pal.accent)
+        } else {
+            self.pal
+        }
+    }
+    pub fn pal_of(&self, w: &What) -> Palette {
+        self.pal_if(self.black(w))
+    }
     /// Whether Home lists the whole stash. Without it there is a tray, for what was dropped on the pill.
     pub fn stash_shown(&self) -> bool {
         self.cfg.home.stash
@@ -565,6 +595,34 @@ impl State {
     /// Whether Home has a list of kept things at all: the stash, or a tray with something in it or on its way.
     pub fn keeps(&self) -> bool {
         self.stash_shown() || self.bringing || self.stash.shown(false).next().is_some()
+    }
+    /// The pages of Home under a docked pill, in their order. The first is always there.
+    pub fn leaves(&self) -> Vec<Leaf> {
+        let h = &self.cfg.home;
+        let all =
+            [(true, Leaf::Now), (h.calendar, Leaf::Day), (h.timer, Leaf::Timer), (self.keeps(), Leaf::Keep(Tab::Stash)), (h.todo, Leaf::Keep(Tab::Todo)), (h.notifications, Leaf::Keep(Tab::Notes))];
+        all.into_iter().filter(|l| l.0).map(|l| l.1).collect()
+    }
+    /// The one on show: the chosen one may have been switched off.
+    pub fn leaf(&self) -> Leaf {
+        Some(self.leaf).filter(|l| self.leaves().contains(l)).unwrap_or_default()
+    }
+    /// The page `by` pages further on. The row of them has two ends.
+    pub fn turned(&self, by: i32) -> Leaf {
+        let all = self.leaves();
+        let at = all.iter().position(|l| *l == self.leaf()).unwrap_or(0) as i32;
+        all[(at + by).clamp(0, all.len() as i32 - 1) as usize]
+    }
+    /// Have Home show this list, wherever the pill is.
+    pub fn show_tab(&mut self, t: Tab) {
+        (self.tab, self.leaf) = (t, Leaf::Keep(t));
+    }
+    pub fn on_tab(&self, t: Tab) -> bool {
+        if self.docked() {
+            self.leaf() == Leaf::Keep(t)
+        } else {
+            self.tab == t
+        }
     }
     /// Whether the pill is at the top edge of the screen, away from the bar.
     pub fn docked(&self) -> bool {
@@ -769,6 +827,24 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn home_under_a_docked_pill_is_pages() {
+        let mut st = State::new(Default::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.cfg.home = smooth_core::config::Home { media: true, calendar: true, timer: false, stash: false, todo: true, notifications: false, ..st.cfg.home.clone() };
+        assert_eq!(st.leaves(), [Leaf::Now, Leaf::Day, Leaf::Keep(Tab::Todo)]);
+        // Turning stops at both ends.
+        assert_eq!([st.turned(-1), st.turned(1), st.turned(5)], [Leaf::Now, Leaf::Day, Leaf::Keep(Tab::Todo)]);
+        st.leaf = st.turned(2);
+        assert_eq!([st.turned(1), st.turned(-1)], [Leaf::Keep(Tab::Todo), Leaf::Day]);
+        // A page that was switched off is not on show, and the first one is.
+        st.cfg.home.todo = false;
+        assert_eq!((st.leaf(), st.turned(1)), (Leaf::Now, Leaf::Day));
+        // Something dropped on the pill gets a page, and that is the one to see then.
+        st.stash.drop_in(smooth_core::stash::StashKind::Text("x".into()), 1);
+        st.show_tab(Tab::Stash);
+        st.cfg.bar.pill_on_top = true;
+        assert!(st.leaves().contains(&Leaf::Keep(Tab::Stash)) && st.on_tab(Tab::Stash) && !st.on_tab(Tab::Notes));
     }
     #[test]
     fn a_docked_pill_is_the_clock_and_has_its_own_edge() {
