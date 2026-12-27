@@ -258,6 +258,31 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
+/// What a change of the battery is worth telling: that it charges now, or that it has become low.
+#[derive(Debug, PartialEq)]
+enum PowerNews {
+    Charging(u8),
+    Low(u8),
+}
+fn power_news(before: Option<power::Battery>, after: Option<power::Battery>) -> Option<PowerNews> {
+    let (b, a) = (before?, after?);
+    // Each of these once on the way down, and not again for a level that wobbles.
+    let low = |p: u8| [10, 20].into_iter().find(|l| p <= *l).unwrap_or(u8::MAX);
+    if a.plugged && !b.plugged {
+        Some(PowerNews::Charging(a.percent))
+    } else if !a.plugged && low(a.percent) < low(b.percent) {
+        Some(PowerNews::Low(a.percent))
+    } else {
+        None
+    }
+}
+/// The device that is connected now and was not before. The first list tells nothing: they may all have been there for hours.
+fn came<'a>(before: &[net::Bluetooth], now: &'a [net::Bluetooth]) -> Option<&'a str> {
+    if before.is_empty() {
+        return None;
+    }
+    now.iter().find(|d| d.connected && !before.iter().any(|b| b.name == d.name && b.connected)).map(|d| d.name.as_str())
+}
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
@@ -544,7 +569,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.volume_until, self.st.hint.as_ref().map(|h| h.until), self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -988,8 +1013,12 @@ impl App {
             }
             Msg::Net(n) => {
                 if st.net != n {
+                    let came = came(&st.net.devices, &n.devices).map(str::to_string);
                     st.net = n;
                     self.dirty |= topic::NET;
+                    if let Some(name) = came {
+                        self.hint(crate::ui::g::BLUETOOTH, &name, tr("Connected"), false);
+                    }
                 }
             }
             Msg::Screens(v) => {
@@ -1615,7 +1644,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (st.hint.as_ref().is_some_and(|h| h.until > now) || shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -1654,6 +1683,12 @@ impl App {
         if b != before {
             self.st.battery = b;
             self.dirty |= topic::POWER;
+            let of = |p: u8| smooth_core::i18n::percent(p as u32);
+            match power_news(before, b) {
+                Some(PowerNews::Charging(p)) => self.hint(crate::ui::g::BOLT, tr("Charging"), &of(p), false),
+                Some(PowerNews::Low(p)) => self.hint(crate::ui::g::POWER, tr("Battery low"), &of(p), true),
+                None => {}
+            }
         }
         power_source_changed(before, b)
     }
@@ -1965,6 +2000,15 @@ impl App {
         }
     }
     /// A message of our own.
+    /// Tell something small on the pill, for a moment.
+    pub fn hint(&mut self, glyph: char, text: &str, more: &str, warn: bool) {
+        if !self.st.cfg.alerts.hints || self.game {
+            return;
+        }
+        self.st.hint = Some(Hint { glyph, text: text.into(), more: more.into(), warn, until: Instant::now() + Duration::from_millis(2600) });
+        crate::uia::announce(self, &format!("{text} {more}"));
+        self.dirty |= topic::PILL;
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -2397,6 +2441,31 @@ mod tests {
         power::Battery { percent, charging, plugged, saver, minutes }
     }
 
+    #[test]
+    fn the_battery_tells_when_it_charges_and_when_it_gets_low() {
+        let dc = |p| Some(bat(p, false, false, false, None));
+        let ac = |p| Some(bat(p, true, true, false, None));
+        assert_eq!(power_news(dc(54), ac(54)), Some(PowerNews::Charging(54)));
+        // Not while it goes on charging, and not when the plug is pulled.
+        assert_eq!([power_news(ac(54), ac(55)), power_news(ac(54), dc(54)), power_news(None, ac(54)), power_news(dc(54), None)], [None, None, None, None]);
+        // Low at twenty and at ten, once each, on the way down.
+        assert_eq!([power_news(dc(21), dc(20)), power_news(dc(11), dc(10))], [Some(PowerNews::Low(20)), Some(PowerNews::Low(10))]);
+        assert_eq!([power_news(dc(20), dc(19)), power_news(dc(19), dc(20)), power_news(dc(50), dc(49)), power_news(dc(9), dc(8))], [None, None, None, None]);
+        // Charging is not low, however little there is.
+        assert_eq!(power_news(ac(21), ac(20)), None);
+    }
+    #[test]
+    fn a_device_that_connects_is_named_once() {
+        let d = |n: &str, on| net::Bluetooth { name: n.into(), connected: on, battery: None };
+        let before = [d("Buds", false), d("Mouse", true)];
+        assert_eq!(came(&before, &[d("Buds", true), d("Mouse", true)]), Some("Buds"));
+        // Not one that was there already, not one that left, and not the first look at them.
+        assert_eq!(came(&before, &before), None);
+        assert_eq!(came(&before, &[d("Buds", false), d("Mouse", false)]), None);
+        assert_eq!(came(&[], &[d("Buds", true)]), None);
+        // A new one that is paired and connected in one go is told.
+        assert_eq!(came(&before, &[d("Buds", false), d("Mouse", true), d("Pad", true)]), Some("Pad"));
+    }
     #[test]
     fn power_source_changed_tracks_ac_saver_and_presence() {
         let dc = Some(bat(80, false, false, false, Some(240)));

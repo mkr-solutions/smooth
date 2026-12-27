@@ -35,6 +35,8 @@ pub enum Key {
     Mute,
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
+    /// Caps Lock was pressed, and is on now or off.
+    Caps(bool),
 }
 
 /// Handle standalone Win while leaving Win combinations to Windows.
@@ -374,6 +376,12 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         SWITCHING.store(false, Relaxed);
                         if let Some(p) = post.as_ref() {
                             p(Key::SwitchDone);
+                        }
+                    }
+                    if !down && v == VK_CAPITAL {
+                        // Once the key is up, the lamp is what it is going to be.
+                        if let Some(p) = post.as_ref() {
+                            p(Key::Caps(GetKeyState(VK_CAPITAL.0 as i32) & 1 != 0));
                         }
                     }
                     let v = m.step(k.vkCode as u16, down, &on, k.time, injected);

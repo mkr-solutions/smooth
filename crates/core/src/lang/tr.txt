@@ -578,3 +578,6 @@ Black island = Siyah ada
 Black like the edge of the screen, not glass = Cam değil, ekran kenarı gibi siyah
 Keep space for the island = Ada için yer ayır
 Maximised windows start below it = Büyütülmüş pencereler onun altında başlar
+Battery low = Pil zayıf
+Small things = Küçük şeyler
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Şarj, zayıf pil, bağlanan bir Bluetooth cihazı, Caps Lock

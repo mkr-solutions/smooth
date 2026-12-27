@@ -349,6 +349,26 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 std::mem::forget(r);
             }
         }
+        // Paired devices that connect or leave. Windows says only that something about them is different.
+        for selector in [BluetoothDevice::GetDeviceSelectorFromPairingState(true), BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)].into_iter().flatten() {
+            let props: windows_collections::IIterable<HSTRING> = vec![h!("System.Devices.Aep.IsConnected").clone()].into();
+            let Ok(w) = DeviceInformation::CreateWatcherAqsFilterAndAdditionalProperties(&selector, &props) else { continue };
+            let again = |send: &Sender<Cmd>| {
+                let send = send.clone();
+                move || {
+                    let _ = send.send(Cmd::Devices);
+                    Ok(())
+                }
+            };
+            // It tells of changes only to those who also listen to what comes and goes.
+            let (a, b, c, d) = (again(&own), again(&own), again(&own), again(&own));
+            let _ = w.Added(&windows::Foundation::TypedEventHandler::new(move |_, _| Ok(())));
+            let _ = w.Updated(&windows::Foundation::TypedEventHandler::new(move |_, _| a()));
+            let _ = w.Removed(&windows::Foundation::TypedEventHandler::new(move |_, _| b()));
+            let _ = w.EnumerationCompleted(&windows::Foundation::TypedEventHandler::new(move |_, _| c()));
+            let _ = (w.Start(), d);
+            std::mem::forget(w);
+        }
         let mut net = Net::default();
         let mut pending: Option<Scan> = None;
         let mut last = None;

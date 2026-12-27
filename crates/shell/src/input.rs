@@ -1274,6 +1274,7 @@ impl App {
                     self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, at);
                 }
             }
+            Key::Caps(on) => self.hint(crate::ui::g::UP, "Caps Lock", if on { tr("On") } else { tr("Off") }, false),
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
             Key::Mute => {

@@ -579,3 +579,6 @@ Black island = Ilha preta
 Black like the edge of the screen, not glass = Preta como a margem do ecrã, não de vidro
 Keep space for the island = Reservar espaço para a ilha
 Maximised windows start below it = As janelas maximizadas começam por baixo
+Battery low = Bateria fraca
+Small things = Pequenas coisas
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Carregamento, bateria fraca, um dispositivo Bluetooth ligado, Caps Lock

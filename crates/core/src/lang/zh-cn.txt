@@ -578,3 +578,6 @@ Black island = 黑色灵动岛
 Black like the edge of the screen, not glass = 像屏幕边缘一样的黑色，而不是玻璃
 Keep space for the island = 为灵动岛保留空间
 Maximised windows start below it = 最大化的窗口从它下方开始
+Battery low = 电量不足
+Small things = 小提示
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = 充电、电量不足、已连接的蓝牙设备、大写锁定

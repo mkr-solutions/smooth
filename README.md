@@ -99,7 +99,8 @@ comes out for notifications, codes, screenshots and the volume. The settings sta
 always shows the time, with one small thing beside it: the cover of what is playing, a timer, the next event. Notifications, the volume and
 codes come out larger. Bring the pointer close and Home opens, one page at a time: music, calendar, timer, the lists. The icons at the
 bottom or the mouse wheel turn the pages. Drag files or text onto it and they wait there until you drag them out again, also when the
-stash is switched off in Home. *Black island* makes it black like the edge of the screen instead of glass, and *Keep space for the island*
+stash is switched off in Home. The pill also says small things in passing: charging, a low battery, a
+Bluetooth device that connected, Caps Lock. *Black island* makes it black like the edge of the screen instead of glass, and *Keep space for the island*
 makes maximised windows start below it, so it never covers their tabs and buttons. It stays when the bar hides. In a full-screen app it leaves with the bar and comes back with it.
 
 *Settings → General → Screen corners* lets a corner of the screen do something when you push the pointer into it: show the desktop, show

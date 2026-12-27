@@ -579,3 +579,6 @@ Black island = Đảo màu đen
 Black like the edge of the screen, not glass = Đen như viền màn hình, không phải kính
 Keep space for the island = Chừa chỗ cho đảo
 Maximised windows start below it = Cửa sổ phóng to bắt đầu bên dưới nó
+Battery low = Pin yếu
+Small things = Những điều nhỏ
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Đang sạc, pin yếu, thiết bị Bluetooth vừa kết nối, Caps Lock

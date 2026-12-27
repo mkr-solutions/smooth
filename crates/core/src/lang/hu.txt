@@ -576,3 +576,6 @@ Black island = Fekete sziget
 Black like the edge of the screen, not glass = Fekete, mint a képernyő széle, nem üveg
 Keep space for the island = Hely fenntartása a szigetnek
 Maximised windows start below it = A teljes méretű ablakok alatta kezdődnek
+Battery low = Alacsony töltöttség
+Small things = Apróságok
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Töltés, alacsony töltöttség, csatlakozott Bluetooth-eszköz, Caps Lock

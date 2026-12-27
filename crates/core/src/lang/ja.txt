@@ -578,3 +578,6 @@ Black island = 黒いアイランド
 Black like the edge of the screen, not glass = ガラスではなく、画面の縁のような黒
 Keep space for the island = アイランド用のスペースを確保
 Maximised windows start below it = 最大化したウィンドウはその下から始まります
+Battery low = バッテリー残量低下
+Small things = ちょっとしたお知らせ
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = 充電、バッテリー残量低下、接続された Bluetooth デバイス、Caps Lock

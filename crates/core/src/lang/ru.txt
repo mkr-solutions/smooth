@@ -575,3 +575,6 @@ Black island = Чёрный остров
 Black like the edge of the screen, not glass = Чёрный, как край экрана, а не стекло
 Keep space for the island = Оставлять место для острова
 Maximised windows start below it = Развёрнутые окна начинаются под ним
+Battery low = Низкий заряд
+Small things = Мелочи
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Зарядка, низкий заряд, подключённое устройство Bluetooth, Caps Lock

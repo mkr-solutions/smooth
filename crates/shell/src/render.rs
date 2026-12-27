@@ -196,10 +196,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" => {
             st.cfg.bar.pill_on_top = true;
             st.code = None;
             match name {
+                "docked-hint" => st.hint = Some(Hint { glyph: g::BLUETOOTH, text: "Buds Pro".into(), more: tr("Connected").into(), warn: false, until: Instant::now() + Duration::from_secs(60) }),
                 "docked-timer" => {
                     st.track = None;
                     st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1114), paused: None, focus: true });

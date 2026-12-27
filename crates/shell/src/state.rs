@@ -302,6 +302,16 @@ pub struct Toast {
     /// Where a click leads.
     pub to: To,
 }
+/// Something small that has just happened, told by the pill in a word or two.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hint {
+    pub glyph: char,
+    pub text: String,
+    /// Said more quietly, after it.
+    pub more: String,
+    pub warn: bool,
+    pub until: Instant,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
     /// Whoever sent it.
@@ -363,6 +373,7 @@ pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
+    Hint,
     Toast,
     Shot,
     Code,
@@ -424,6 +435,7 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    pub hint: Option<Hint>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -516,6 +528,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            hint: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -730,6 +743,8 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
+        } else if self.hint.as_ref().is_some_and(|h| h.until > now) {
+            Pill::Hint
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
@@ -753,7 +768,7 @@ impl State {
     }
     /// Whether an island is on the bar right now. A hidden pill comes out for as long as it has something to say.
     pub fn on_bar(&self, i: Island) -> bool {
-        self.cfg.bar.shows(i) || i == Island::Pill && matches!(self.pill(), Pill::Volume | Pill::Toast | Pill::Code | Pill::Shot)
+        self.cfg.bar.shows(i) || i == Island::Pill && matches!(self.pill(), Pill::Volume | Pill::Hint | Pill::Toast | Pill::Code | Pill::Shot)
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

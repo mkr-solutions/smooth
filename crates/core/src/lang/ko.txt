@@ -577,3 +577,6 @@ Black island = 검은색 아일랜드
 Black like the edge of the screen, not glass = 유리가 아닌 화면 가장자리 같은 검은색
 Keep space for the island = 아일랜드 공간 확보
 Maximised windows start below it = 최대화된 창이 그 아래에서 시작됩니다
+Battery low = 배터리 부족
+Small things = 작은 알림
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = 충전, 배터리 부족, 연결된 Bluetooth 기기, Caps Lock

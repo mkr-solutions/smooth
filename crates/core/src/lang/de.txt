@@ -576,3 +576,6 @@ Black island = Schwarze Insel
 Black like the edge of the screen, not glass = Schwarz wie der Bildschirmrand, kein Glas
 Keep space for the island = Platz für die Insel freihalten
 Maximised windows start below it = Maximierte Fenster beginnen darunter
+Battery low = Akku schwach
+Small things = Kleinigkeiten
+Charging, a low battery, a Bluetooth device that connected, Caps Lock = Laden, schwacher Akku, ein verbundenes Bluetooth-Gerät, Feststelltaste

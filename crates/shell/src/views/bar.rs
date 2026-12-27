@@ -64,7 +64,7 @@ pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
         // A docked pill is a small thing at the top of the screen, unless it has something to say.
-        p if st.docked() && quiet(&p) => 32.0,
+        p if st.docked() && (quiet(&p) || p == Pill::Hint) => 32.0,
         _ => PILL_H,
     }
 }
@@ -806,6 +806,20 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(10.0);
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
+        }
+        Pill::Hint => {
+            let Some(h) = &st.hint else { return };
+            let (size, side) = if st.docked() { (12.5, 14.0) } else { (13.5, 18.0) };
+            f.gap(side);
+            f.icon(h.glyph, size + 1.0, if h.warn { c.warn } else { c.accent });
+            f.gap(9.0);
+            let w = f.sh.measure(&h.text, size, 600, None).0.min(220.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&h.text, r, size, 600, c.text));
+            if !h.more.is_empty() {
+                f.gap(7.0);
+                f.text(&h.more, size, 400, c.dim);
+            }
+            f.gap(side);
         }
         Pill::Volume => {
             let v = if st.sound.muted { 0.0 } else { st.sound.volume };
