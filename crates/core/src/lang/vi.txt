@@ -599,3 +599,5 @@ Add = Thêm
 Bar at the top = Thanh ở trên cùng
 The app in front, the tray and the status are up there too, and windows start below = Ứng dụng phía trước, khay và trạng thái cũng ở trên đó, cửa sổ bắt đầu bên dưới
 App in front = Ứng dụng phía trước
+Minimised windows as pictures = Cửa sổ thu nhỏ dưới dạng ảnh
+They wait next to the folders, and a click brings one back = Chúng chờ bên cạnh các thư mục, bấm một lần để mở lại

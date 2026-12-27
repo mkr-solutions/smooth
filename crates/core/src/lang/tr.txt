@@ -598,3 +598,5 @@ Add = Ekle
 Bar at the top = Üstte çubuk
 The app in front, the tray and the status are up there too, and windows start below = Öndeki uygulama, tepsi ve durum da yukarıda olur, pencereler altında başlar
 App in front = Öndeki uygulama
+Minimised windows as pictures = Simge durumundaki pencereler resim olarak
+They wait next to the folders, and a click brings one back = Klasörlerin yanında bekler, bir tıklama geri getirir

@@ -598,3 +598,5 @@ Add = 追加
 Bar at the top = 上部にバー
 The app in front, the tray and the status are up there too, and windows start below = 前面のアプリ、トレイ、ステータスも上に並び、ウィンドウはその下から始まります
 App in front = 前面のアプリ
+Minimised windows as pictures = 最小化したウィンドウを画像で
+They wait next to the folders, and a click brings one back = フォルダーの隣で待機し、クリックで元に戻ります

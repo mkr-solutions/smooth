@@ -595,3 +595,5 @@ Add = Добавить
 Bar at the top = Панель сверху
 The app in front, the tray and the status are up there too, and windows start below = Активное приложение, трей и состояние тоже наверху, окна начинаются ниже
 App in front = Активное приложение
+Minimised windows as pictures = Свёрнутые окна в виде картинок
+They wait next to the folders, and a click brings one back = Они ждут рядом с папками, щелчок возвращает окно

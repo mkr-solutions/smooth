@@ -308,6 +308,12 @@ What is dragged out is copied, never moved.
 A folder is moved within its island like an app. Dragged out of it, it brings the whole island along. Files dropped on the apps or folders
 are pinned if all of them are folders; everything else goes to the stash as before.
 
+Minimised windows can wait there too (`bar.minimised`, `State::minimised_on`), each as a small live picture of itself with the icon of
+its app in the corner; a click brings it back. The pictures are the same thumbnails of the window manager that the previews use
+(`compose/thumbs.rs`), which it also has for a window that is minimised. They do not belong to our glass, so they cannot move with it:
+one on an island that moves or leaves is taken away at once and put back when the island is at rest (`Overlay::bar_pictures`,
+`Thumbs::keep`), and an island with pictures on it does not rise to the pointer.
+
 The Recycle Bin (`bar.bin`) is the last one in that island. The shell draws its icon, full or empty, so the key of the picture says which
 (`icons::BIN`), and how many things are in it is asked once a minute and after anything of ours has touched it, only while it is on the bar.
 Files dropped on it are moved there with `SHFileOperationW` and `FOF_ALLOWUNDO`, never past it; emptying is left to

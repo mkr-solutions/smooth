@@ -741,6 +741,15 @@ impl State {
         }
         smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
     }
+    /// The windows that are minimised, for the pictures on the bar of this screen. No more than there is room for.
+    pub fn minimised_on(&self, monitor: isize) -> Vec<&os::wins::Win> {
+        if !self.cfg.bar.minimised {
+            return vec![];
+        }
+        let here = !self.own_only(monitor);
+        let on_bar = |h: isize| self.tasks.iter().any(|t| t.windows.contains(&h));
+        self.wins.iter().filter(|w| w.minimized && (here || w.monitor == monitor) && on_bar(w.hwnd)).take(6).collect()
+    }
     /// The same, with folders in place of the apps that are in them.
     pub fn buttons_on(&self, monitor: isize) -> Vec<Task> {
         smooth_core::tasks::fold(self.tasks_on(monitor), &self.cfg.bar.app_folders)

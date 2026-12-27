@@ -598,3 +598,5 @@ Add = 新增
 Bar at the top = 頂端列
 The app in front, the tray and the status are up there too, and windows start below = 前景 App、系統匣和狀態也在上面，視窗從其下方開始
 App in front = 前景 App
+Minimised windows as pictures = 最小化的視窗顯示為圖片
+They wait next to the folders, and a click brings one back = 它們在資料夾旁等候，按一下即可還原

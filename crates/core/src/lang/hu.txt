@@ -596,3 +596,5 @@ Add = Hozzáadás
 Bar at the top = Sáv felül
 The app in front, the tray and the status are up there too, and windows start below = Az előtérben lévő app, a tálca és az állapot is fent van, az ablakok alatta kezdődnek
 App in front = Előtérben lévő app
+Minimised windows as pictures = Kis méretű ablakok képként
+They wait next to the folders, and a click brings one back = A mappák mellett várnak, egy kattintás visszahozza őket

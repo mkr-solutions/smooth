@@ -191,6 +191,8 @@ pub struct Overlay {
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
+    /// Those of them that are on the bar: they do not wait where they were while their island moves.
+    thumbs_bar: Vec<(isize, Rect)>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
     /// The same at the top, for a docked pill.
@@ -264,6 +266,7 @@ impl Overlay {
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             thumbs_for: vec![],
+            thumbs_bar: vec![],
             strip: None,
             strip_at: None,
             top_strip: None,
@@ -635,10 +638,19 @@ impl Overlay {
     /// Live pictures of windows belong to the compositor, not to our glass, so they are placed by hand. They
     /// cannot travel with it: they go when it sets out, and come when it is there.
     fn pictures(&mut self, motion: Motion) {
+        self.pictures_after(motion, Duration::ZERO);
+    }
+    /// `least`: how long what they are on is still on its way, at least.
+    fn pictures_after(&mut self, motion: Motion, least: Duration) {
         let list = self.wanted_pictures();
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
-        let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };
+        let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) }.max(least);
+        // A picture on an island that moves or leaves would stay behind: it goes at once and comes back when the island is there.
+        let bar = self.bar_pictures();
+        let old = std::mem::replace(&mut self.thumbs_bar, bar);
+        let stays = &self.thumbs_bar;
+        self.thumbs.keep(|h, at| !old.contains(&(h, at)) || stays.contains(&(h, at)));
         match plan_thumbs(&list, self.thumbs.shows(&list), self.thumbs_at, &self.thumbs_for, now, delay) {
             ThumbPlan::Clear => {
                 self.thumbs.clear();
@@ -662,7 +674,14 @@ impl Overlay {
     }
     fn wanted_pictures(&self) -> Vec<(isize, Rect)> {
         let k = self.scale;
-        [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
+        let panels = [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k))));
+        panels.chain(self.bar_pictures()).collect()
+    }
+    /// The pictures on islands that are on show and at rest as islands.
+    fn bar_pictures(&self) -> Vec<(isize, Rect)> {
+        let k = self.scale;
+        let on = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| &b.1);
+        on.flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
     /// How far a corner of the screen reaches, in pixels.
@@ -873,6 +892,7 @@ impl Overlay {
             self.alone = alone;
         }
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
+        self.pictures_after(motion, time);
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
@@ -915,7 +935,8 @@ impl Overlay {
     }
     /// An island rises to meet the pointer.
     pub fn lift(&self, st: &State, i: Island, up: bool, motion: Motion) {
-        let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
+        // Nor one with pictures of windows on it, which could not come along.
+        let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && s.page.out.thumbs.is_empty() && (!up || matches!(s.what, What::Island(_)))) else { return };
         // What is part of the edge does not leave it.
         let dy = if st.aloft(i) {
             0.0

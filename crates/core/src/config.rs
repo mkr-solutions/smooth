@@ -268,6 +268,8 @@ pub struct Bar {
     pub bin: bool,
     /// With the pill at the top, the status and the tray are up there too, and the app in front says its name.
     pub top_bar: bool,
+    /// Minimised windows wait next to the folders, as small pictures of themselves.
+    pub minimised: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -383,6 +385,14 @@ impl Bar {
     /// The Recycle Bin is the last of the folders, and brings their island along when there is none yet.
     pub fn set_bin(&mut self, on: bool) {
         self.bin = on;
+        self.with_folders(on);
+    }
+    /// Minimised windows stand there too, before the bin.
+    pub fn set_minimised(&mut self, on: bool) {
+        self.minimised = on;
+        self.with_folders(on);
+    }
+    fn with_folders(&mut self, on: bool) {
         if on && !self.order.contains(&Island::Folders) {
             let at = self.order.iter().position(|i| *i == Island::Apps).map_or(self.order.len(), |i| i + 1);
             self.order.insert(at, Island::Folders);
@@ -527,6 +537,7 @@ impl Default for Bar {
             island_space: false,
             bin: false,
             top_bar: false,
+            minimised: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -819,6 +830,7 @@ mod tests {
         b.set_bin(true);
         assert!(b.bin && b.order.windows(2).any(|pair| pair == [Island::Apps, Island::Folders]));
         b.set_bin(false);
+        b.set_minimised(true);
         b.set_bin(true);
         assert_eq!(b.order.iter().filter(|i| **i == Island::Folders).count(), 1);
         // One written by hand needs no more than its path.

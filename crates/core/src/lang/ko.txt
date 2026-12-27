@@ -597,3 +597,5 @@ Add = 추가
 Bar at the top = 상단 막대
 The app in front, the tray and the status are up there too, and windows start below = 앞에 있는 앱, 트레이, 상태도 위에 있고 창은 그 아래에서 시작합니다
 App in front = 앞에 있는 앱
+Minimised windows as pictures = 최소화된 창을 그림으로
+They wait next to the folders, and a click brings one back = 폴더 옆에서 기다리며 클릭하면 돌아옵니다

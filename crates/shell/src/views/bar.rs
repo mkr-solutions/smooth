@@ -275,7 +275,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::Folders => return folders(f, st),
+        Island::Folders => return folders(f, st, ctx),
         Island::Front => {
             let Some((id, name)) = st.front() else { return };
             f.gap(12.0);
@@ -562,9 +562,14 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
-fn folders(f: &mut Flow, st: &State) {
+/// How wide a minimised window is on the bar, and how large its picture is at most.
+const SHELF: f32 = 54.0;
+const SHOT: (f32, f32) = (46.0, 30.0);
+
+fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
     let all = &st.cfg.bar.folders;
-    if all.is_empty() && !st.cfg.bar.bin {
+    let waiting = st.minimised_on(ctx.monitor);
+    if all.is_empty() && !st.cfg.bar.bin && waiting.is_empty() {
         return;
     }
     let icon = st.cfg.bar.icon_size;
@@ -583,6 +588,19 @@ fn folders(f: &mut Flow, st: &State) {
                 None => Drawn::Letter(name.into()),
             };
             ui.out.sprites.push(Sprite { key: x.path.clone(), r: r.center(icon, icon), draw, magnify: false });
+        });
+    }
+    for w in waiting {
+        f.add(SHELF, |ui, r| {
+            let s = ui.spot(r.center(SHELF - 4.0, 34.0), &w.title, 9.0, Act::Window(w.hwnd));
+            s.tip = Some(w.title.clone());
+            if let Some(id) = st.owner.get(&w.hwnd) {
+                s.alt = Act::Open(What::Menu(Menu::App(id.clone())));
+                // Whose window it is, in the corner of its picture. All there is to see while the picture is on its way.
+                let shot = r.center(SHOT.0, SHOT.1);
+                ui.picture(&IconRef::App(id.clone()), rect(shot.right() - 13.0, shot.bottom() - 12.0, 15.0, 15.0));
+            }
+            ui.out.thumbs.push((w.hwnd, r.center(SHOT.0, SHOT.1)));
         });
     }
     if st.cfg.bar.bin {

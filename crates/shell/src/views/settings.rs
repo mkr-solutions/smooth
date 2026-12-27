@@ -312,6 +312,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(smooth_core::folder::name(&f.path), &f.path, tr("Remove"), Act::Set(Rc::new(move |c| c.bar.remove_folder(&k))));
             }
             l.section(tr("Apps"));
+            l.toggle(tr("Minimised windows as pictures"), tr("They wait next to the folders, and a click brings one back"), cfg.bar.minimised, |c| c.bar.set_minimised(!c.bar.minimised));
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;

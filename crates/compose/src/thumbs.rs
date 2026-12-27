@@ -162,6 +162,21 @@ impl Thumbs {
             self.drop_pic(p);
         }
     }
+    /// Take away those that are not wanted like this any more, at once. The rest stays as it is.
+    pub fn keep(&mut self, wanted: impl Fn(isize, Rect) -> bool) {
+        let (stay, go): (Vec<_>, Vec<_>) = std::mem::take(&mut self.shown).into_iter().partition(|p| wanted(p.source, p.at));
+        self.shown = stay;
+        if go.is_empty() {
+            return;
+        }
+        self.wanted.clear();
+        for p in go {
+            self.drop_pic(p);
+        }
+        if let Some(t) = &self.tree {
+            let _ = unsafe { t.dev.Commit() };
+        }
+    }
     /// Whether any of these windows is on show.
     pub fn any(&self, list: &[(isize, Rect)]) -> bool {
         self.shown.iter().any(|p| list.iter().any(|l| l.0 == p.source))
@@ -205,6 +220,8 @@ impl Thumbs {
             let k = (at.w / w).min(at.h / h).min(1.0);
             let q = at.center((w * k).round(), (h * k).round());
             let q = rect(q.x.round(), q.y.round(), q.w, q.h);
+            // A small one is not all corner.
+            let radius = radius.min(q.h / 7.0);
             let whole = RECT { left: 0, top: 0, right: size.cx, bottom: size.cy };
             if rounded {
                 if let (Some(f), Some(t)) = (shared(), self.tree()) {

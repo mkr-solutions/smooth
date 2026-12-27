@@ -595,3 +595,5 @@ Add = Aggiungi
 Bar at the top = Barra in alto
 The app in front, the tray and the status are up there too, and windows start below = Anche l’app in primo piano, l’area di notifica e lo stato sono lì, e le finestre iniziano sotto
 App in front = App in primo piano
+Minimised windows as pictures = Finestre ridotte come immagini
+They wait next to the folders, and a click brings one back = Aspettano accanto alle cartelle e un clic le riporta

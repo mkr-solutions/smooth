@@ -596,3 +596,5 @@ Add = Přidat
 Bar at the top = Lišta nahoře
 The app in front, the tray and the status are up there too, and windows start below = Aplikace v popředí, oznamovací oblast a stav jsou také nahoře a okna začínají pod nimi
 App in front = Aplikace v popředí
+Minimised windows as pictures = Minimalizovaná okna jako obrázky
+They wait next to the folders, and a click brings one back = Čekají vedle složek a kliknutím se vrátí
