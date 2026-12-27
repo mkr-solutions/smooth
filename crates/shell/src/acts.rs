@@ -742,7 +742,7 @@ impl App {
             Field::Folder(id) => self.set(|c| c.bar.app_folders.iter_mut().filter(|f| f.id == id).for_each(|f| f.name = t.clone())),
             Field::Github => {
                 // A pasted address of the profile is fine too.
-                let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
+                let name = smooth_core::feeds::github_user(&t);
                 self.set(|c| c.feeds.github = name)
             }
             _ => {}

@@ -151,6 +151,18 @@ pub fn vdf(text: &str, key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The name on GitHub from what was typed or pasted: `ada`, `@ada`, or the address of the profile with whatever
+/// follows the name in it.
+pub fn github_user(text: &str) -> String {
+    let t = text.trim().split(['?', '#']).next().unwrap_or("");
+    let path = match t.to_ascii_lowercase().find("github.com/") {
+        Some(i) => &t[i + "github.com/".len()..],
+        None => t.trim_start_matches('@'),
+    };
+    let name = path.split('/').find(|p| !p.is_empty()).unwrap_or("");
+    name.trim_start_matches('@').chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,5 +197,15 @@ mod tests {
         assert_eq!(vdf(r#"	"name"		"The \"Best\" Game""#, "name"), [r#"The "Best" Game"#]);
         assert_eq!(vdf(r#"		"path"		"D:\\Games\\Steam""#, "path"), [r"D:\Games\Steam"]);
         assert_eq!(vdf(r#"	"name"		"Half"#, "name"), [""; 0], "a line that ends in the middle is no pair");
+    }
+    #[test]
+    fn a_name_on_github_from_what_was_pasted() {
+        for t in
+            ["ada", "@ada", " ada/ ", "https://github.com/ada", "https://github.com/ada/", "https://github.com/ada?tab=repositories", "github.com/ada/smooth#readme", "https://GitHub.com/ada?x=/eve"]
+        {
+            assert_eq!(github_user(t), "ada", "{t}");
+        }
+        assert_eq!(github_user("https://github.com/"), "");
+        assert_eq!(github_user("ada-lovelace"), "ada-lovelace");
     }
 }
