@@ -507,7 +507,7 @@ made of. `State::icon` then gives the drawing where it would give the icon of th
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
   `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `folder`, `folder-bar`, `pill-timer`, `update`, `updating`, `topbar-all`, `topbar-scripts`, `docked-activity`,
-  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`…
+  `docked-join`, `quick-own`, `pack`, `settings-arrange`, `settings-icons`, `docked-seconds`, `docked-no-music`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

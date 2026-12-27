@@ -895,7 +895,7 @@ impl State {
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
-        let track = self.visible_track();
+        let track = self.visible_track().filter(|_| self.cfg.home.pill_music);
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
@@ -1090,6 +1090,11 @@ mod tests {
             assert_eq!(st.pill(), Pill::Media);
             st.cfg.home.media = false;
             assert_eq!(st.pill(), Pill::Idle);
+            // Music that is only for the panel leaves the pill alone, and is still there to open.
+            (st.cfg.home.media, st.cfg.home.pill_music) = (true, false);
+            assert_eq!(st.pill(), Pill::Idle);
+            assert!(st.visible_track().is_some());
+            (st.cfg.home.media, st.cfg.home.pill_music) = (false, true);
         }
         // What the song was hiding comes out.
         st.track = Some(track(true));

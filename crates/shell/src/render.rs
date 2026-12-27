@@ -205,8 +205,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "docked-activity" | "docked-join" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all"
-        | "topbar-all-music" | "topbar-scripts" | "topbar-activity" => {
+        | "topbar-all-music" | "topbar-scripts" | "topbar-activity" | "docked-seconds" | "topbar-all-seconds" | "docked-no-music" => {
             st.cfg.bar.pill_on_top = true;
+            st.cfg.general.seconds = name.ends_with("-seconds");
+            st.cfg.home.pill_music = name != "docked-no-music";
             st.cfg.bar.top_bar = name.starts_with("topbar");
             if name.starts_with("topbar-all") {
                 // Everything that can be chosen for the bar up there: black, with the clock and the apps on the screen.
