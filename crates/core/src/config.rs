@@ -192,6 +192,8 @@ pub struct General {
     pub welcomed: bool,
     /// The settings show everything there is to set, not only what most people want.
     pub advanced: bool,
+    /// How much of the desktop this is was put together piece by piece.
+    pub mix: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
     pub corners: Corners,
@@ -459,13 +461,15 @@ impl Config {
         let (g, b) = (&self.general, &self.bar);
         let all = [g.win_key, g.alt_tab, b.docked() && b.top_bar, b.minimised];
         match all.iter().filter(|x| **x).count() {
-            0 => Extent::Pills,
-            4 => Extent::All,
+            0 if !g.mix => Extent::Pills,
+            4 if !g.mix => Extent::All,
             _ => Extent::Own,
         }
     }
     /// A beginning that can be changed piece by piece afterwards.
     pub fn set_extent(&mut self, r: Extent) {
+        // One's own mix begins with what is on now, and stays the choice whatever is switched afterwards.
+        self.general.mix = r == Extent::Own;
         let on = match r {
             Extent::Pills => false,
             Extent::All => true,
@@ -913,6 +917,7 @@ impl Default for General {
             week_starts_monday: true,
             welcomed: false,
             advanced: false,
+            mix: false,
             updates: true,
             corners: Corners::default(),
         }
@@ -1228,9 +1233,18 @@ mod tests {
         assert!(c.bar.docked() && c.bar.minimised && c.bar.order.contains(&Island::Folders));
         c.general.alt_tab = false;
         assert_eq!(c.extent(), Extent::Own);
-        let was = c.clone();
+        // A mix of one's own is a choice too, whatever is on when it is made, and it takes nothing away.
+        c.set_extent(Extent::All);
         c.set_extent(Extent::Own);
-        assert_eq!(c, was);
+        assert_eq!(c.extent(), Extent::Own);
+        assert!(c.general.alt_tab && c.general.win_key && c.bar.top_bar && c.bar.minimised);
+        c.set_extent(Extent::Pills);
+        assert_eq!(c.extent(), Extent::Pills);
+        c.set_extent(Extent::Own);
+        assert_eq!(c.extent(), Extent::Own);
+        assert!(!c.general.alt_tab && !c.bar.top_bar);
+        c.set_extent(Extent::All);
+        assert_eq!(c.extent(), Extent::All);
     }
 
     #[test]

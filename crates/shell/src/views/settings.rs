@@ -301,6 +301,21 @@ fn rows(l: &mut List, p: Page) {
                     (tr("Your own mix").to_string(), extent == Extent::Own, set(Extent::Own)),
                 ],
             );
+            if extent == Extent::Own {
+                // The pieces themselves, which are otherwise spread over the pages.
+                l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
+                l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
+                l.toggle(tr("Bar at the top"), tr("The app in front, the tray and the status are up there too, and windows start below"), cfg.bar.top_bar && st.docked(), |c| {
+                    if c.bar.top_bar && c.bar.docked() {
+                        c.bar.top_bar = false;
+                    } else {
+                        c.bar.edge = Edge::Bottom;
+                        c.bar.pill_on_top = true;
+                        c.bar.top_bar = true;
+                    }
+                });
+                l.toggle(tr("Minimised windows"), tr("They wait next to the folders, and a click brings one back"), cfg.bar.minimised, |c| c.bar.set_minimised(!c.bar.minimised));
+            }
             l.section(tr("Basics"));
             let all = smooth_core::i18n::locales();
             let label = smooth_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());

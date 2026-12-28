@@ -168,7 +168,7 @@ Drag the group to move it. When space runs out, select the count to see the rest
 ## Making it yours
 
 *Settings → General → Smooth is* says how much of the desktop it takes: just the bar, or everything (Start, the window switcher, the bar at the
-top with the island), or your own mix. The settings are short to begin with. *Advanced settings*, at the bottom of their list, adds the pages for
+top with the island), or your own mix, which lists those pieces to switch one by one. The settings are short to begin with. *Advanced settings*, at the bottom of their list, adds the pages for
 those who like to tinker:
 
 - **Bar at the top**: black from edge to edge or glass, the clock at its end instead of in the island, the date short, long or not at all,

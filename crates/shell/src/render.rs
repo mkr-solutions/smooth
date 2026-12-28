@@ -477,6 +477,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 END.set(true);
                 What::Settings(Page::General)
             }
+            Some(("settings", "mix")) => {
+                // The pieces of the desktop, chosen one by one.
+                st.cfg.set_extent(smooth_core::config::Extent::Own);
+                st.cfg.general.alt_tab = false;
+                What::Settings(Page::General)
+            }
             Some(("settings", "icons")) => {
                 // The end of the page of the look, where the sets of icons are.
                 st.cfg.general.advanced = true;

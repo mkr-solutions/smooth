@@ -477,7 +477,8 @@ puts an ellipsis where it would not fit). Pointing at it opens the preview, whic
 ## Settings for two kinds of people
 
 `general.advanced` adds pages (`Page::shown`); nothing is hidden from the file. `Config::set_extent` is the short way: just the bar, or
-everything, and `Config::extent` says *own mix* as soon as the five switches behind it disagree.
+everything, and `Config::extent` says *own mix* as soon as the five switches behind it disagree, or when it was chosen (`general.mix`):
+then the page shows those switches under the choice, so that choosing it does something.
 
 A list that can be ordered is a list of rows with a key (`List::sortable`: `island:…`, `status:…`, `tile:…`, `script:…`). A row that is
 held moves past the middle of another (`Grab::Row`, `Overlay::rows`), and `Config::reorder` is the one place that knows what the keys
