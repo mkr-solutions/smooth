@@ -113,9 +113,34 @@ impl App {
                 let mut v = crate::views::start::pinned(&self.st);
                 v.retain(|p| *p != id);
                 if on {
-                    v.push(id);
+                    v.push(id.clone());
                 }
-                self.set(|c| c.bar.start_pins = Some(v));
+                self.set(|c| {
+                    c.bar.start_pins = Some(v);
+                    // What is no longer there is in no folder there either.
+                    c.bar.start_take_out(&id);
+                });
+            }
+            Act::StartFolder(Some(id)) => self.start_folder(id),
+            Act::StartFolder(None) => {
+                self.set_field(Some(Field::Search));
+                self.st.start_folder = None;
+                self.dirty |= topic::VIEW;
+            }
+            Act::StartRename(id) => {
+                self.start_folder(id);
+                self.set_field(Some(Field::StartFolder(id)));
+                if let Some(t) = self.st.drafts.get_mut(&Field::StartFolder(id)) {
+                    t.select_all();
+                }
+            }
+            Act::StartTakeOut(id) => {
+                self.set(|c| c.bar.start_take_out(&id));
+                self.dirty |= topic::VIEW;
+            }
+            Act::StartUngroup(id) => {
+                self.set(|c| c.bar.start_folders.retain(|f| f.id != id));
+                self.dirty |= topic::VIEW;
             }
             Act::Uninstall(id) => {
                 self.expect();
@@ -617,6 +642,13 @@ impl App {
         self.set(|c| c.bar.take_out(app));
         self.keep_order();
     }
+    /// Start shows what is in one of its folders.
+    fn start_folder(&mut self, id: u32) {
+        let name = self.st.cfg.bar.start_folder(id).map_or("", |f| f.name.as_str());
+        self.st.drafts.insert(Field::StartFolder(id), TextBox::new(name));
+        self.st.start_folder = Some(id);
+        self.dirty |= topic::VIEW | topic::EDIT;
+    }
     /// Open a folder to give it a name.
     pub fn unfold(&mut self, id: u32, monitor: isize) {
         self.open(What::Folder(id), Some(monitor), None);
@@ -833,6 +865,8 @@ impl App {
                 }
             }
             Field::Name | Field::Font | Field::Github | Field::Folder(_) => self.set_field(None),
+            // Typing is for the search again.
+            Field::StartFolder(_) => self.set_field(Some(Field::Search)),
             // Enter in the last field of the two does what the button next to it does.
             Field::TileName | Field::ScriptName => {}
             Field::TileRun => self.act(Act::AddTile, self.keyboard()),
@@ -859,6 +893,7 @@ impl App {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Folder(id) => self.set(|c| c.bar.app_folders.iter_mut().filter(|f| f.id == id).for_each(|f| f.name = t.clone())),
+            Field::StartFolder(id) => self.set(|c| c.bar.start_folders.iter_mut().filter(|f| f.id == id).for_each(|f| f.name = t.clone())),
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = smooth_core::feeds::github_user(&t);

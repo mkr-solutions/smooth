@@ -113,7 +113,8 @@ the one at the bottom: *Arrangement → In the bar at the top*.
 | Start fills the screen | Every app as a large icon, like Launchpad on a Mac. Typing still searches. | *Start and search → Start fills the screen* |
 | Only the pinned apps | With *Show all apps* off, Start shows the pinned apps alone, in a panel no larger than they need. Search still finds everything. | *Start and search → Show all apps* |
 | Start in the middle | Start that fills the screen stands in the middle of it, however many apps it shows and wherever its button is on the bar. | — |
-| Arrange the pinned apps | Drag a pinned app onto another one: it takes that place and the ones between move up by one. Works in the small Start and in the one that fills the screen. | in Start itself |
+| Folders in Start | Hold a pinned app over the middle of another for a moment and let go: the two become a folder, a tile with their small icons. A click opens it inside Start, where it can be given a name; Esc or the arrow leads back. Drag an app up out of the open folder, or right-click it, to take it out; right-click the folder to rename it or to take all apps out. These folders are Start's own, not those of the bar. | in Start itself |
+| Arrange the pinned apps | Drag a pinned app or a folder past the middle of another tile: it takes that place and the ones between move up by one. Works in the small Start and in the one that fills the screen. | in Start itself |
 | Forget what I copied | The list on Win+V lets go of what was copied more than an hour, a day, a week or a month ago. Pinned ones stay. *Never* keeps the last 150 texts and files and 60 pictures, as before. | *Privacy → Forget what I copied* |
 | Search learns | What is opened often comes first. The list stays on this computer. | *Start and search → What I open often comes first* |
 | Converting | `10 km in miles`, `72 f`, `5 fl oz in ml`. With *Convert money* on, `$20 in eur` too. | type it; *Start and search → Convert money* |

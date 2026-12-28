@@ -95,6 +95,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::Folder(id) => {
             vec![i(g::APPS, tr("Open"), Act::Open(What::Folder(*id))), i(g::EDIT, tr("Rename"), Act::RenameFolder(*id)), None, i(g::UP, tr("Take all apps out"), Act::Ungroup(*id))]
         }
+        Menu::StartFolder(id) => {
+            vec![i(g::APPS, tr("Open"), Act::StartFolder(Some(*id))), i(g::EDIT, tr("Rename"), Act::StartRename(*id)), None, i(g::UP, tr("Take all apps out"), Act::StartUngroup(*id))]
+        }
         Menu::Into(app) => {
             let mut v: Vec<_> = st.cfg.bar.app_folders.iter().map(|f| i(g::FOLDER, &st.folder_name(f.id), Act::PutIn(app.clone(), Some(f.id)))).collect();
             v.extend([None, i(g::ADD, tr("New folder"), Act::PutIn(app.clone(), None))]);
@@ -106,6 +109,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            if st.cfg.bar.start_folder_of(id).is_some() {
+                v.push(i(g::UP, tr("Take out of the folder"), Act::StartTakeOut(id.clone())));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));

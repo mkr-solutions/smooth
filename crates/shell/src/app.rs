@@ -1729,9 +1729,9 @@ impl App {
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
         st.taskbar_pins = mend(&st.taskbar_pins);
-        let mut folders = st.cfg.bar.app_folders.clone();
-        folders.iter_mut().for_each(|f| f.apps = mend(&f.apps));
-        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.app_folders) = (bar, start, folders));
+        let (mut folders, mut kept) = (st.cfg.bar.app_folders.clone(), st.cfg.bar.start_folders.clone());
+        folders.iter_mut().chain(&mut kept).for_each(|f| f.apps = mend(&f.apps));
+        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.app_folders, c.bar.start_folders) = (bar, start, folders, kept));
     }
 
     /// Read the list of windows and match them with apps.
@@ -2125,7 +2125,7 @@ impl App {
                 self.relist();
             }
             What::Start => {
-                (self.st.peek, self.picked) = (None, false);
+                (self.st.peek, self.picked, self.st.start_folder) = (None, false, None);
                 self.st.pages.clear();
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);

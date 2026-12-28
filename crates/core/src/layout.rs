@@ -84,6 +84,30 @@ pub fn drop_index(centres: &[f32], from: usize, x: f32, over: f32) -> (usize, Op
     (i, onto)
 }
 
+/// What a thing that is dragged does over another one in a grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// Around the middle the two could be meant to come together: wait and see.
+    Onto,
+    /// It takes the place, and the other gives way.
+    Takes,
+    /// Not there yet.
+    Passing,
+}
+/// `x`: where the pointer is; `cell`: the one it is over; `after`: that one comes after the dragged thing in reading
+/// order; `same_row`: they stand in one row. In a row the other gives way once the pointer is beyond its middle, as on
+/// the bar; from another row there is no such side, so everything beside the middle counts.
+pub fn over(cell: Rect, x: f32, after: bool, same_row: bool) -> Over {
+    let d = x - cell.cx();
+    if d.abs() <= cell.w * 0.24 {
+        Over::Onto
+    } else if !same_row || (d > 0.0) == after {
+        Over::Takes
+    } else {
+        Over::Passing
+    }
+}
+
 /// The one of these places that a point is in.
 pub fn cell_at<K: Clone>(cells: &[(K, Rect)], x: f32, y: f32) -> Option<K> {
     cells.iter().find(|c| c.1.contains(x, y)).map(|c| c.0.clone())
@@ -128,6 +152,17 @@ pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_over_the_middle_of_another_it_waits_and_beyond_it_takes_the_place() {
+        let cell = rect(100.0, 0.0, 100.0, 100.0);
+        // Coming from the left in the same row: nothing, then perhaps together, then the place.
+        assert_eq!([110.0, 150.0, 170.0, 190.0].map(|x| over(cell, x, true, true)), [Over::Passing, Over::Onto, Over::Onto, Over::Takes]);
+        // And from the right.
+        assert_eq!([190.0, 130.0, 110.0].map(|x| over(cell, x, false, true)), [Over::Passing, Over::Onto, Over::Takes]);
+        // From another row either side of the middle will do.
+        assert_eq!([110.0, 150.0, 190.0].map(|x| over(cell, x, true, false)), [Over::Takes, Over::Onto, Over::Takes]);
+    }
 
     #[test]
     fn a_point_is_in_one_place_or_in_none() {

@@ -1,7 +1,9 @@
 //! Start and search are one panel: typing turns the first into the second.
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::config::start_key;
 use smooth_core::i18n::tr;
+use smooth_core::tasks::folder_id;
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
@@ -20,6 +22,18 @@ pub fn pinned(st: &State) -> Vec<String> {
         None => st.pins().to_vec(),
     }
 }
+/// What stands where the pinned apps are: an app, or a folder of them where the first of its apps would be.
+pub fn tiles(st: &State) -> Vec<String> {
+    st.cfg.bar.start_tiles(&pinned(st))
+}
+/// The folder that is open, and the pinned apps in it. Typing makes it the search like everything else.
+pub fn opened(st: &State) -> Option<(u32, Vec<String>)> {
+    let id = st.start_folder.filter(|_| !searching(st))?;
+    let apps = st.cfg.bar.start_apps_in(id, &pinned(st));
+    (!apps.is_empty()).then_some((id, apps))
+}
+/// How high the line above an open folder is: the way back and its name.
+const HEAD: f32 = 46.0;
 /// The apps listed below the pins.
 fn listed(st: &State) -> &[smooth_platform::apps::App] {
     if st.cfg.search.all_apps {
@@ -38,11 +52,11 @@ fn wide(st: &State) -> bool {
 fn columns(w: f32) -> usize {
     ((w / BIG.0).floor() as usize).max(4)
 }
-/// The pinned ones first, then all the others, if they are wanted.
+/// The pinned ones first, as apps and folders, then all the others, if they are wanted.
 fn every(st: &State) -> Vec<String> {
     let pins = pinned(st);
     let rest: Vec<String> = listed(st).iter().map(|a| a.id.clone()).filter(|id| !pins.contains(id)).collect();
-    pins.into_iter().chain(rest).collect()
+    tiles(st).into_iter().chain(rest).collect()
 }
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
@@ -70,7 +84,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         }
         return (w, h);
     }
-    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
+    let pins = tiles(st).len().div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
     let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
@@ -90,10 +104,13 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
-    let list = if wide(st) {
+    let list = if let Some((_, apps)) = opened(st) {
+        let (cols, tall) = if wide(st) { (columns(a.w), BIG.1) } else { (COLS, TILE) };
+        HEAD + apps.len().div_ceil(cols) as f32 * tall + 8.0
+    } else if wide(st) {
         every(st).len().div_ceil(columns(a.w)) as f32 * BIG.1 + 8.0
     } else {
-        30.0 + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
+        30.0 + tiles(st).len().div_ceil(COLS).max(1) as f32 * TILE
             + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
             + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE }
     };
@@ -125,55 +142,97 @@ fn recent(st: &State) -> usize {
     }
 }
 
-/// The place of an app. One that is pinned can be taken to another place: it is darker while it is held.
-fn place(ui: &mut Ui, q: Rect, radius: f32, id: &str, name: &str, pinned: bool) {
-    let key = smooth_core::config::start_key(id);
-    if pinned && ui.st.held_row.as_deref() == Some(key.as_str()) {
+/// The place of an app or of a folder. One that is pinned can be taken to another place: it is darker while it is
+/// held, and lit while another is held over it that would join it if it was let go.
+fn place(ui: &mut Ui, q: Rect, radius: f32, tile: &str, name: &str, pinned: bool, (act, menu): (Act, Menu)) {
+    let key = start_key(tile);
+    if pinned && ui.st.onto.as_deref() == Some(key.as_str()) {
+        ui.p.fill(q, radius, ui.c.accent.alpha(0.45));
+    } else if pinned && ui.st.held_row.as_deref() == Some(key.as_str()) {
         ui.p.fill(q, radius, ui.c.track);
     }
-    let s = ui.spot(q, name, radius, Act::Launch(id.into()));
-    s.alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    let s = ui.spot(q, name, radius, act);
+    s.alt = Act::Open(What::Menu(menu));
     s.drag = pinned.then_some(key);
 }
+/// How large a tile is drawn: the whole of it, its icon and its name.
+struct Look {
+    inset: (f32, f32),
+    radius: f32,
+    icon: f32,
+    top: f32,
+    name: (f32, f32),
+}
+const SMALL: Look = Look { inset: (4.0, 3.0), radius: 16.0, icon: 40.0, top: 12.0, name: (28.0, 12.0) };
+const LARGE: Look = Look { inset: (5.0, 4.0), radius: 20.0, icon: BIG_ICON, top: 14.0, name: (32.0, 12.5) };
 
-fn tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool) {
-    let name = ui.st.app_name(id);
-    let q = r.inset(4.0, 3.0);
-    place(ui, q, 16.0, id, &name, pinned);
-    let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
-    ui.picture(&IconRef::App(key.into()), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
-    ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
+/// An app, or a folder of pinned ones if `id` is called like one and `pinned` says it stands among them.
+fn tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool, look: &Look) {
+    let st = ui.st;
+    let q = r.inset(look.inset.0, look.inset.1);
+    let icon = rect(q.cx() - look.icon / 2.0, q.y + look.top, look.icon, look.icon);
+    let name = match folder_id(id).filter(|_| pinned) {
+        Some(f) => {
+            let name = st.start_folder_name(f);
+            place(ui, q, look.radius, id, &name, true, (Act::StartFolder(Some(f)), Menu::StartFolder(f)));
+            if ui.p.sees(icon) {
+                let picture = |a: &String| match st.icon(a) {
+                    Some(b) => Drawn::Icon(b, 1.0),
+                    None => Drawn::Letter(st.app_name(a)),
+                };
+                let inside: Vec<Drawn> = st.cfg.bar.start_apps_in(f, &self::pinned(st)).iter().take(4).map(picture).collect();
+                draw_sprite(ui.p, &ui.c, &Drawn::Folder(inside), icon);
+            }
+            name
+        }
+        None => {
+            let name = st.app_name(id);
+            place(ui, q, look.radius, id, &name, pinned, (Act::Launch(id.into()), Menu::StartApp(id.into())));
+            ui.picture(&IconRef::App(id.into()), icon);
+            name
+        }
+    };
+    ui.center(&name, rect(q.x + 5.0, q.bottom() - look.name.0, q.w - 10.0, 20.0), look.name.1, 400, ui.c.text);
 }
 
-fn big_tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool) {
-    let name = ui.st.app_name(id);
-    let q = r.inset(5.0, 4.0);
-    place(ui, q, 20.0, id, &name, pinned);
-    let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
-    ui.picture(&IconRef::App(key.into()), rect(q.cx() - BIG_ICON / 2.0, q.y + 14.0, BIG_ICON, BIG_ICON));
-    ui.center(&name, rect(q.x + 5.0, q.bottom() - 32.0, q.w - 10.0, 20.0), 12.5, 400, ui.c.text);
+/// A folder that was opened: the way back, what it is called, and the apps in it.
+fn folder(ui: &mut Ui, mut a: Rect, id: u32, apps: &[String]) {
+    let mut head = a.cut_top(HEAD);
+    head.cut_bottom(8.0);
+    ui.icon_button(head.cut_left(38.0).center(34.0, 34.0), g::LEFT, tr("Back"), Act::StartFolder(None));
+    head.cut_left(6.0);
+    ui.field(head.cut_left(head.w.min(320.0)), Field::StartFolder(id), tr("Name of the folder"), None, 13.5);
+    let (cols, tall, look) = if wide(ui.st) { (columns(a.w), BIG.1, &LARGE) } else { (COLS, TILE, &SMALL) };
+    for row in apps.chunks(cols) {
+        for (app, r) in row.iter().zip(a.cut_top(tall).columns(cols, 0.0)) {
+            tile(ui, r, app, true, look);
+        }
+    }
 }
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
+    if let Some((id, apps)) = opened(st) {
+        return folder(ui, a, id, &apps);
+    }
     if wide(st) {
-        let (cols, pins) = (columns(a.w), pinned(st).len());
+        let (cols, pins) = (columns(a.w), tiles(st).len());
         for (n, row) in every(st).chunks(cols).enumerate() {
             for (i, (id, r)) in row.iter().zip(a.cut_top(BIG.1).columns(cols, 0.0)).enumerate() {
-                big_tile(ui, r, id, n * cols + i < pins);
+                tile(ui, r, id, n * cols + i < pins, &LARGE);
             }
         }
         return;
     }
     ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    let pins = pinned(st);
+    let pins = tiles(st);
     if pins.is_empty() {
         ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
     for row in pins.chunks(COLS) {
         for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, id, true);
+            tile(ui, r, id, true, &SMALL);
         }
     }
     if recent(st) > 0 {
@@ -195,7 +254,7 @@ pub fn body(ui: &mut Ui) {
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id, false);
+            tile(ui, r, &app.id, false, &SMALL);
         }
     }
 }
@@ -328,5 +387,54 @@ mod tests {
             let rest: &[(&str, bool)] = if wide { &[("a", false), ("d", false)] } else { &[("a", false), ("b", false), ("c", false), ("d", false)] };
             assert_eq!(held, [&[("b", true), ("c", true)], rest].concat(), "wide: {wide}");
         }
+    }
+
+    #[test]
+    fn pinned_apps_in_a_folder_are_one_tile_that_opens() {
+        use windows::Win32::System::WinRT::*;
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.search.all_apps = false;
+        st.cfg.bar.start_pins = Some(["a", "b", "c", "d"].map(String::from).to_vec());
+        st.apps = ["a", "b", "c", "d"].iter().map(|id| App { id: id.to_string(), name: id.to_string(), ..Default::default() }).collect();
+        let id = st.cfg.bar.start_combine("c", "b").unwrap();
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        let shown = |st: &State| {
+            let mut spots = vec![];
+            gfx.offscreen(900, 900, 1.0, |p| {
+                p.inner(rect(0.0, 0.0, 900.0, 900.0), |p| {
+                    let mut ui = Ui::new(p, st, Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 });
+                    body(&mut ui);
+                    spots = ui.out.spots.iter().map(|s| (s.label.clone(), s.act.clone(), s.drag.clone())).collect();
+                })
+            })
+            .unwrap();
+            spots
+        };
+        for wide in [false, true] {
+            st.cfg.search.launchpad = wide;
+            st.start_folder = None;
+            // The folder is where the first of its apps was, is called after them, and can be dragged like an app.
+            let all = shown(&st);
+            let names: Vec<&str> = all.iter().map(|s| s.0.as_str()).collect();
+            assert_eq!(names, ["a", "b, c", "d"], "wide: {wide}");
+            assert!(matches!(all[1].1, Act::StartFolder(Some(f)) if f == id));
+            assert_eq!(all[1].2, Some(start_key(&smooth_core::tasks::folder_key(id))));
+            // Opened, it shows the way back, its name and what is in it.
+            st.start_folder = Some(id);
+            let inside = shown(&st);
+            assert!(matches!(inside[0].1, Act::StartFolder(None)));
+            let apps: Vec<&str> = inside.iter().filter(|s| s.2.is_some()).map(|s| s.0.as_str()).collect();
+            assert_eq!(apps, ["b", "c"], "wide: {wide}");
+            // Typing is the search, whatever was open.
+            st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("x"));
+            assert_eq!(opened(&st), None);
+            st.drafts.clear();
+        }
+        // A folder that is no longer there shows all that is pinned.
+        st.start_folder = Some(99);
+        assert_eq!(opened(&st), None);
     }
 }

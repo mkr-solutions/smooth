@@ -222,12 +222,25 @@ impl StatusItem {
 
 /// Put `item` where `to` is now; the others move up. For lists whose order is set by dragging.
 /// What an app that is pinned in Start is called as something that can be dragged to another place: `Config::reorder`
-/// reads it.
+/// reads it. A folder of them is called by `tasks::folder_key` there.
 pub fn start_key(id: &str) -> String {
     format!("start:{id}")
 }
 pub fn is_start_key(key: &str) -> bool {
     key.starts_with("start:")
+}
+/// The app or the folder such a name stands for.
+pub fn start_tile(key: &str) -> Option<&str> {
+    key.strip_prefix("start:")
+}
+/// An app leaves the folder it is in. A folder that is left with a single app has lost its point, so that one comes
+/// out as well.
+fn leave(folders: &mut Vec<AppFolder>, app: &str) {
+    folders.retain_mut(|f| {
+        let n = f.apps.len();
+        f.apps.retain(|a| a != app);
+        f.apps.len() == n || f.apps.len() > 1
+    });
 }
 
 pub fn shift<T: PartialEq>(v: &mut Vec<T>, item: &T, to: usize) {
@@ -447,13 +460,7 @@ impl Config {
                 self.quick.tiles.insert(b, t);
                 Some(format!("tile:{b}"))
             }
-            "start" => {
-                let pins = self.bar.start_pins.as_mut()?;
-                let to = pins.iter().position(|p| p == b).filter(|_| a != b)?;
-                pins.iter().position(|p| p == a)?;
-                shift(pins, &a.to_string(), to);
-                Some(key.to_string())
-            }
+            "start" => self.bar.start_move(a, b).map(|_| key.to_string()),
             "script" => {
                 let (a, b) = by_place(self.connect.scripts.len())?;
                 let s = self.connect.scripts.remove(a);
@@ -677,6 +684,9 @@ pub struct Bar {
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
+    /// Several of the apps that are pinned in Start behind one tile. They are folders of their own: those of the bar
+    /// are about what is open, these about what is at hand.
+    pub start_folders: Vec<AppFolder>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     /// Several apps behind one icon.
@@ -759,11 +769,74 @@ impl Bar {
     }
     /// A folder that is left with a single app has lost its point, so that one comes out as well.
     pub fn take_out(&mut self, app: &str) {
-        self.app_folders.retain_mut(|f| {
-            let n = f.apps.len();
-            f.apps.retain(|a| a != app);
-            f.apps.len() == n || f.apps.len() > 1
-        });
+        leave(&mut self.app_folders, app);
+    }
+    pub fn start_folder(&self, id: u32) -> Option<&AppFolder> {
+        self.start_folders.iter().find(|f| f.id == id)
+    }
+    pub fn start_folder_of(&self, app: &str) -> Option<&AppFolder> {
+        self.start_folders.iter().find(|f| f.apps.iter().any(|a| a == app))
+    }
+    /// What Start shows of the apps that are pinned there: an app by what it is called, and a folder
+    /// (`tasks::folder_key`) where the first of its apps is.
+    pub fn start_tiles(&self, pins: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for p in pins {
+            let tile = self.start_folder_of(p).map_or(p.clone(), |f| crate::tasks::folder_key(f.id));
+            if !out.contains(&tile) {
+                out.push(tile);
+            }
+        }
+        out
+    }
+    /// The apps of a folder in Start that are still pinned there, in the order of the folder.
+    pub fn start_apps_in(&self, folder: u32, pins: &[String]) -> Vec<String> {
+        self.start_folder(folder).map_or(vec![], |f| f.apps.iter().filter(|a| pins.contains(a)).cloned().collect())
+    }
+    pub fn start_take_out(&mut self, app: &str) {
+        leave(&mut self.start_folders, app);
+    }
+    /// A tile of Start goes to the place of another, and those between move up by one. Two apps of one folder change
+    /// places within it. `a` and `b`: an app, or a folder as `tasks::folder_key` calls it.
+    pub fn start_move(&mut self, a: &str, b: &str) -> Option<()> {
+        let pins = self.start_pins.clone().filter(|_| a != b)?;
+        let both = self.start_folder_of(a).map(|f| f.id).filter(|f| self.start_folder_of(b).is_some_and(|g| g.id == *f));
+        if let Some(f) = self.start_folders.iter_mut().find(|f| Some(f.id) == both) {
+            let to = f.apps.iter().position(|x| x == b)?;
+            shift(&mut f.apps, &a.to_string(), to);
+            return Some(());
+        }
+        let mut tiles = self.start_tiles(&pins);
+        let to = tiles.iter().position(|t| t == b)?;
+        tiles.iter().position(|t| t == a)?;
+        shift(&mut tiles, &a.to_string(), to);
+        // A folder is where the first of its apps is, so they are kept together.
+        let apps = |t: &String| crate::tasks::folder_id(t).map_or(vec![t.clone()], |f| self.start_apps_in(f, &pins));
+        self.start_pins = Some(tiles.iter().flat_map(apps).collect());
+        Some(())
+    }
+    /// An app of Start is let go of on another tile: on an app the two become a folder where that app was, on a folder
+    /// it goes into it. A folder does not go into another one. Returns the folder.
+    pub fn start_combine(&mut self, a: &str, b: &str) -> Option<u32> {
+        let mut pins = self.start_pins.clone().filter(|p| a != b && p.iter().any(|x| x == a) && crate::tasks::folder_id(a).is_none())?;
+        let (id, mate) = match crate::tasks::folder_id(b) {
+            Some(f) => (f, self.start_apps_in(f, &pins).last()?.clone()),
+            None => (self.start_folders.iter().map(|f| f.id).max().unwrap_or(0) + 1, pins.iter().find(|x| *x == b)?.clone()),
+        };
+        self.start_take_out(a);
+        match self.start_folders.iter_mut().find(|f| f.id == id) {
+            Some(f) => f.apps.push(a.into()),
+            None => {
+                self.start_take_out(&mate);
+                self.start_folders.push(AppFolder { id, name: String::new(), apps: vec![mate.clone(), a.into()] });
+            }
+        }
+        // Next to the one it joins, so that the folder is where that one was.
+        pins.retain(|x| x != a);
+        let at = pins.iter().position(|x| *x == mate)? + 1;
+        pins.insert(at, a.into());
+        self.start_pins = Some(pins);
+        Some(id)
     }
     pub fn add_folder(&mut self, f: Folder) {
         if self.folders.iter().any(|x| crate::folder::same(&x.path, &f.path)) {
@@ -1009,6 +1082,7 @@ impl Default for Bar {
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_pins: None,
+            start_folders: vec![],
             tray_pins: vec![],
             app_folders: vec![],
             folders: vec![],
@@ -1231,6 +1305,43 @@ mod tests {
         c.bar.start_pins = None;
         assert_eq!(c.reorder("start:a", "start:b"), None);
         assert_eq!(c, was);
+    }
+
+    #[test]
+    fn apps_in_start_come_together_in_folders() {
+        let pins = |c: &Config| c.bar.start_pins.clone().unwrap().join(" ");
+        let tiles = |c: &Config| c.bar.start_tiles(c.bar.start_pins.as_deref().unwrap()).join(" ");
+        let mut c = Config::default();
+        c.bar.start_pins = Some(["a", "b", "c", "d", "e"].map(String::from).to_vec());
+        // One app is let go of on another: a folder where that one was.
+        assert_eq!(c.bar.start_combine("a", "c"), Some(1));
+        assert_eq!((pins(&c), tiles(&c)), ("b c a d e".into(), "b folder:1 d e".into()));
+        assert_eq!(c.bar.start_folders[0].apps, ["c", "a"]);
+        // And on a folder: it goes into it.
+        assert_eq!(c.bar.start_combine("e", "folder:1"), Some(1));
+        assert_eq!((pins(&c), tiles(&c)), ("b c a e d".into(), "b folder:1 d".into()));
+        // Not on itself, not a folder into a folder, not what is not there.
+        c.bar.start_combine("d", "b");
+        assert_eq!((pins(&c), tiles(&c)), ("b d c a e".into(), "folder:2 folder:1".into()));
+        assert_eq!([c.bar.start_combine("b", "b"), c.bar.start_combine("folder:2", "folder:1"), c.bar.start_combine("x", "b"), c.bar.start_combine("b", "x")], [None; 4]);
+        // A folder goes to another place with all that is in it.
+        assert_eq!(c.reorder("start:folder:2", "start:folder:1").as_deref(), Some("start:folder:2"));
+        assert_eq!((pins(&c), tiles(&c)), ("c a e b d".into(), "folder:1 folder:2".into()));
+        // Within a folder two apps change places, and the folder stays where it is.
+        assert_eq!(c.reorder("start:e", "start:c").as_deref(), Some("start:e"));
+        assert_eq!((c.bar.start_apps_in(1, c.bar.start_pins.as_deref().unwrap()).join(" "), tiles(&c)), ("e c a".into(), "folder:1 folder:2".into()));
+        // An app from one folder goes into another, and the one that is left alone comes out too.
+        assert_eq!(c.bar.start_combine("b", "folder:1"), Some(1));
+        assert_eq!((c.bar.start_folders.len(), pins(&c), tiles(&c)), (1, "c a b e d".into(), "folder:1 d".into()));
+        // Taken out, it is a tile of its own again, where it was among the pins.
+        c.bar.start_take_out("c");
+        assert_eq!((pins(&c), tiles(&c)), ("c a b e d".into(), "c folder:1 d".into()));
+        // An app that is no longer pinned is not in what the folder shows.
+        c.bar.start_pins.as_mut().unwrap().retain(|p| p != "e");
+        assert_eq!(c.bar.start_apps_in(1, c.bar.start_pins.as_deref().unwrap()), ["a", "b"]);
+        // Settings from before there were folders in Start have none.
+        let old: Config = toml::from_str("[bar]\nstart_pins = [\"a\"]").unwrap();
+        assert!(old.bar.start_folders.is_empty());
     }
     #[test]
     fn the_status_island_always_shows_something() {

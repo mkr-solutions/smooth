@@ -302,20 +302,77 @@ impl App {
         }
     }
 
-    /// The app that is held goes where the pointer is: over another pinned one it takes its place, and those between
-    /// move up by one. Then it is under the pointer itself, and stays until the pointer is over the next.
+    /// The tile that is held goes where the pointer is: beyond the middle of another one it takes its place, and those
+    /// between move up by one. Held over the middle of another for a moment, an app is marked to join it: let go there,
+    /// the two are a folder. Out of an open folder, above its apps, it leaves the folder.
     fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
+        use smooth_core::config::{is_start_key, start_tile};
+        use smooth_core::layout::{cell_at, over, Over};
         let Grab::Pin(key, slot) = &self.grab else { return };
         let (key, slot) = (key.clone(), *slot);
-        let cells = self.screens[n].rows(slot);
-        let Some(onto) = smooth_core::layout::cell_at(&cells, x, y).filter(|k| *k != key && smooth_core::config::is_start_key(k)) else { return };
-        // Until now they may have been the ones of the bar.
+        let cells: Vec<(String, Rect)> = self.screens[n].rows(slot).into_iter().filter(|c| is_start_key(&c.0)).collect();
+        let inside = crate::views::start::opened(&self.st).is_some();
+        if inside && cells.iter().map(|c| c.1.y).reduce(f32::min).is_some_and(|top| y < top) {
+            self.pin_over(None);
+            if let Some(app) = start_tile(&key).map(String::from) {
+                self.set(|c| c.bar.start_take_out(&app));
+            }
+            self.st.start_folder = None;
+            self.dirty |= topic::VIEW | topic::APPS;
+            return;
+        }
+        let (Some(from), Some(to)) = (cells.iter().position(|c| c.0 == key), cell_at(&cells, x, y).and_then(|k| cells.iter().position(|c| c.0 == k))) else {
+            return self.pin_over(None);
+        };
+        if from == to {
+            return self.pin_over(None);
+        }
+        let (me, it) = (cells[from].1, cells[to].1);
+        // A folder does not go into another one, and within a folder there is nothing to come together.
+        let alone = inside || start_tile(&key).is_some_and(|t| folder_id(t).is_some());
+        match over(it, x, to > from, (me.y - it.y).abs() < 1.0) {
+            Over::Onto if !alone => self.pin_over(Some(cells[to].0.clone())),
+            Over::Passing => self.pin_over(None),
+            _ => {
+                self.pin_over(None);
+                let onto = cells[to].0.clone();
+                // Until now they may have been the ones of the bar.
+                let pins = crate::views::start::pinned(&self.st);
+                self.set(|c| {
+                    c.bar.start_pins.get_or_insert(pins);
+                    c.reorder(&key, &onto);
+                });
+                self.dirty |= topic::VIEW | topic::APPS;
+            }
+        }
+    }
+    /// The tile in Start that the held one is over the middle of. Only after a moment it counts.
+    fn pin_over(&mut self, near: Option<String>) {
+        if near != self.over {
+            self.over = near;
+            self.cancel(Tick::Onto);
+            if self.over.is_some() {
+                self.after(Tick::Onto, HOLD);
+            }
+            if self.st.onto.take().is_some() {
+                self.dirty |= topic::VIEW;
+            }
+        }
+    }
+    /// Let go of over another tile, the app joins it.
+    fn drop_pin(&mut self, key: &str) {
+        self.st.held_row = None;
+        self.over = None;
+        self.cancel(Tick::Onto);
+        self.dirty |= topic::VIEW;
+        let (Some(a), Some(onto)) = (smooth_core::config::start_tile(key), self.st.onto.take()) else { return };
+        let Some(b) = smooth_core::config::start_tile(&onto) else { return };
         let pins = crate::views::start::pinned(&self.st);
         self.set(|c| {
             c.bar.start_pins.get_or_insert(pins);
-            c.reorder(&key, &onto);
+            c.bar.start_combine(a, b);
         });
-        self.dirty |= topic::VIEW | topic::APPS;
+        self.dirty |= topic::APPS;
     }
 
     /// The row that is held goes where the pointer is: once it is past the middle of another row, it takes its place.
@@ -670,10 +727,11 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Row(_) | Grab::Pin(..) => {
+            Grab::Row(_) => {
                 self.st.held_row = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Pin(key, _) => self.drop_pin(&key),
             Grab::Window => self.drop_window(),
             _ => {}
         }
@@ -708,9 +766,14 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Row(_) | Grab::Pin(..) => {
+            Grab::Row(_) => {
                 self.st.held_row = None;
                 self.dirty |= topic::VIEW;
+            }
+            Grab::Pin(..) => {
+                // Where it was let go of is not known, so nothing comes together.
+                self.st.onto = None;
+                self.drop_pin("");
             }
             Grab::Window => {
                 self.shown.cargo = None;
@@ -803,9 +866,9 @@ impl App {
     }
     /// It is not just passing by.
     pub fn held_over(&mut self) {
-        if matches!(self.grab, Grab::App(..)) {
+        if matches!(self.grab, Grab::App(..) | Grab::Pin(..)) {
             self.st.onto = self.over.clone();
-            self.dirty |= topic::APPS;
+            self.dirty |= topic::APPS | topic::VIEW;
         }
     }
     /// The apps a button on the bar stands for.
@@ -1181,6 +1244,8 @@ impl App {
                 }
                 return;
             }
+            // Out of a folder first, back to all that is pinned.
+            VK_ESCAPE if self.panel() == Some(&What::Start) && crate::views::start::opened(&self.st).is_some() => self.act(Act::StartFolder(None), self.keyboard()),
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {

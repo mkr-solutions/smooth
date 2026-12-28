@@ -71,6 +71,8 @@ pub enum Menu {
     /// The folders an app can go to.
     Into(String),
     StartApp(String),
+    /// A folder of pinned apps in Start.
+    StartFolder(u32),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
@@ -189,6 +191,8 @@ pub enum Field {
     Font,
     /// What a folder is called.
     Folder(u32),
+    /// And one in Start.
+    StartFolder(u32),
     /// A quick button of the user's own: what it is called and what it opens.
     TileName,
     TileRun,
@@ -258,6 +262,11 @@ pub enum Act {
     TakeOut(String),
     RenameFolder(u32),
     Ungroup(u32),
+    /// Open a folder of pinned apps in Start, or go back to all of them.
+    StartFolder(Option<u32>),
+    StartTakeOut(String),
+    StartUngroup(u32),
+    StartRename(u32),
     ChooseIcon(String),
     /// Choose one for the bar.
     AddFolder,
@@ -550,6 +559,8 @@ pub struct State {
     pub in_use: os::privacy::InUse,
     /// The row of a list in the settings that is being dragged.
     pub held_row: Option<String>,
+    /// The folder of pinned apps that is open in Start.
+    pub start_folder: Option<u32>,
     /// The page of the settings that was open a little while ago, while they are put away: they open there again, and
     /// have a place on the bar among the windows that wait there.
     pub settings_kept: Option<Page>,
@@ -682,6 +693,7 @@ impl State {
             plans: vec![],
             in_use: Default::default(),
             held_row: None,
+            start_folder: None,
             settings_kept: None,
             files_of: None,
             lingering: vec![],
@@ -953,7 +965,14 @@ impl State {
     }
     /// What a folder is called, or else what is in it.
     pub fn folder_name(&self, id: u32) -> String {
-        match self.cfg.bar.app_folder(id) {
+        self.name_of(self.cfg.bar.app_folder(id))
+    }
+    /// The same for a folder of pinned apps in Start.
+    pub fn start_folder_name(&self, id: u32) -> String {
+        self.name_of(self.cfg.bar.start_folder(id))
+    }
+    fn name_of(&self, f: Option<&smooth_core::config::AppFolder>) -> String {
+        match f {
             Some(f) if !f.name.is_empty() => f.name.clone(),
             Some(f) => {
                 let names: Vec<_> = f.apps.iter().take(3).map(|a| self.app_name(a)).collect();

@@ -332,6 +332,14 @@ app (`config::start_key`); the one under the pointer is found among the tiles on
 `Config::reorder` moves it there in `bar.start_pins`, which is written down the first time if Start showed the pins of the bar
 until then. The tile stays where it is drawn and is darker while held: the grid is the picture of the order.
 
+Folders in Start (`bar.start_folders`) are of the same kind as those of the bar but a list of their own: the bar groups what is
+open, Start what is at hand, and an app may well be in one of each. `bar.start_pins` stays a plain list of apps, in which the apps
+of a folder are kept next to each other; `Bar::start_tiles` shows a folder where the first of them is, so there is no second
+order to keep in step. `core::layout::over` says what a held tile does over another: around the middle it waits (`Tick::Onto`,
+as on the bar) and is marked to join, beyond the middle it takes the place; from another row either side of the middle will do,
+as there is no "beyond" there. `Bar::start_combine` and `Bar::start_move` do the rest. Only one panel is open at a time, so a
+folder opens inside Start (`State::start_folder`, `views::start::opened`), and typing is still the search.
+
 ## The genie
 
 *Genie when minimising* (`look.genie`) sends a window that is minimised into its place on the bar: into its own picture there if

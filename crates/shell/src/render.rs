@@ -158,6 +158,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.search.all_apps = name == "start-wide";
             What::Start
         }
+        // Some of the pinned apps behind one tile, and that tile opened.
+        "start-folders" | "start-folder" => {
+            st.cfg.search.launchpad = true;
+            st.cfg.search.all_apps = false;
+            let pins = crate::views::start::pinned(st);
+            st.cfg.bar.start_pins = Some(pins.clone());
+            if let [a, b, c, d, e, ..] = pins.as_slice() {
+                let play = st.cfg.bar.start_combine(b, a);
+                st.cfg.bar.start_combine(c, &smooth_core::tasks::folder_key(play?));
+                st.cfg.bar.start_combine(e, d);
+                st.cfg.bar.start_folders[0].name = "Work".into();
+                if name == "start-folder" {
+                    st.drafts.insert(Field::StartFolder(play?), TextBox::new("Work"));
+                    st.start_folder = play;
+                }
+            }
+            What::Start
+        }
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
