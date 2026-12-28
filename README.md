@@ -319,6 +319,7 @@ or GoToMeeting and begins within five minutes, the island says *Join* and a clic
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
 | [`crates/shell`](crates/shell) | the program |
 
+[docs/FEATURES.md](docs/FEATURES.md) lists what this build adds to the original, and where to switch each thing on.
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
 The film and the banner above are code too: see [`film`](film).
 
