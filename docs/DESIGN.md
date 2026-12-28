@@ -579,6 +579,8 @@ made of. `State::icon` then gives the drawing where it would give the icon of th
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
 - `SMOOTH_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
+- `SMOOTH_KEYS=1` lets a `--try` copy take the keys its settings name, to try out those Windows does not need itself, such as the one of
+  the command palette. Switch `win_key` and the others off in its settings, or it takes them from the copy in use.
 - `SMOOTH_LIFT=70` with `--try` keeps the bar that far from its edge, so that it does not lie on the bar of the copy in use.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
 

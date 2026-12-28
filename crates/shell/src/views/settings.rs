@@ -613,6 +613,13 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
         }
         Page::Search => {
+            // First, because its keys are the one thing here that nobody finds by looking at Start.
+            l.section(tr("Command palette"));
+            l.pick(
+                tr("Opens with"),
+                tr("A search in the middle of the screen"),
+                picks!(cfg.search.palette, search.palette; tr("Off") => PaletteKey::Off, "Alt + Space" => PaletteKey::AltSpace, "Win + Alt + Space" => PaletteKey::WinAltSpace),
+            );
             l.section(tr("Search"));
             l.pick(
                 tr("Search the web with"),
@@ -626,12 +633,6 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Start fills the screen"), tr("Every app as a large icon; typing still searches"), cfg.search.launchpad, |c| c.search.launchpad ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
-            l.section(tr("Command palette"));
-            l.pick(
-                tr("Opens with"),
-                tr("A search in the middle of the screen"),
-                picks!(cfg.search.palette, search.palette; tr("Off") => PaletteKey::Off, "Alt + Space" => PaletteKey::AltSpace, "Win + Alt + Space" => PaletteKey::WinAltSpace),
-            );
             if !cfg.search.names.is_empty() {
                 l.section(tr("Short names"));
                 for (name, key) in &cfg.search.names {

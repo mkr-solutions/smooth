@@ -162,6 +162,8 @@ pub struct Run {
     pub trial: bool,
     /// Never take the keyboard; for automatic checks.
     pub hands_off: bool,
+    /// A trial that takes the keys the settings name all the same, to try out those that Windows does not need.
+    pub keys: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
     pub screens: u32,
     /// How far from the edge the bar is, in units of the interface, so that a trial does not lie on the bar in use.
@@ -1586,11 +1588,12 @@ impl App {
     }
     fn take_keys(&self) {
         let g = &self.st.cfg.general;
-        let on = !self.run.trial && !self.game;
-        let win_only = !self.run.trial && self.game && g.win_key;
+        let ours = !self.run.trial || self.run.keys;
+        let on = ours && !self.game;
+        let win_only = ours && self.game && g.win_key;
         keys::WIN_ONLY.store(win_only, Relaxed);
         keys::WIN.store(on && g.win_key, Relaxed);
-        let alt_tab = !self.run.trial && g.alt_tab;
+        let alt_tab = ours && g.alt_tab;
         keys::ALT_TAB.store(alt_tab, Relaxed);
         keys::APP_KEY.store(alt_tab && self.st.cfg.switcher.app_key, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
