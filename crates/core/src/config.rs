@@ -221,6 +221,15 @@ impl StatusItem {
 }
 
 /// Put `item` where `to` is now; the others move up. For lists whose order is set by dragging.
+/// What an app that is pinned in Start is called as something that can be dragged to another place: `Config::reorder`
+/// reads it.
+pub fn start_key(id: &str) -> String {
+    format!("start:{id}")
+}
+pub fn is_start_key(key: &str) -> bool {
+    key.starts_with("start:")
+}
+
 pub fn shift<T: PartialEq>(v: &mut Vec<T>, item: &T, to: usize) {
     let Some(from) = v.iter().position(|x| x == item) else { return };
     let x = v.remove(from);
@@ -410,6 +419,7 @@ impl Default for Connect {
 impl Config {
     /// A row of a list in the settings was dragged onto another one of the same list: it takes its place. A row is
     /// called by its list and what it is, `island:Cpu`, or where it is, `tile:3`. Returns what it is called now.
+    /// The apps pinned in Start are such a list too, though they stand in rows: `start:` and what the app is called.
     pub fn reorder(&mut self, key: &str, onto: &str) -> Option<String> {
         let ((list, a), (other, b)) = (key.split_once(':')?, onto.split_once(':')?);
         if list != other {
@@ -436,6 +446,13 @@ impl Config {
                 let t = self.quick.tiles.remove(a);
                 self.quick.tiles.insert(b, t);
                 Some(format!("tile:{b}"))
+            }
+            "start" => {
+                let pins = self.bar.start_pins.as_mut()?;
+                let to = pins.iter().position(|p| p == b).filter(|_| a != b)?;
+                pins.iter().position(|p| p == a)?;
+                shift(pins, &a.to_string(), to);
+                Some(key.to_string())
             }
             "script" => {
                 let (a, b) = by_place(self.connect.scripts.len())?;
@@ -1182,6 +1199,16 @@ mod tests {
         assert_eq!(c.reorder("tile:99", "tile:0"), None);
         assert_eq!(c.reorder("island:Nope", "island:Disk"), None);
         assert_eq!(c.reorder("script:0", "script:0"), None);
+        // The apps in Start: the one that is dragged takes the place, and those between move up by one.
+        c.bar.start_pins = Some(["a", "b", "C:\\x\\d.exe", "e"].map(String::from).to_vec());
+        assert_eq!(c.reorder("start:a", "start:C:\\x\\d.exe").as_deref(), Some("start:a"));
+        assert_eq!(c.bar.start_pins.as_deref().unwrap(), ["b", "C:\\x\\d.exe", "a", "e"]);
+        assert_eq!(c.reorder("start:e", "start:b").as_deref(), Some("start:e"));
+        assert_eq!(c.bar.start_pins.as_deref().unwrap(), ["e", "b", "C:\\x\\d.exe", "a"]);
+        assert_eq!((c.reorder("start:b", "start:b"), c.reorder("start:b", "start:nope"), c.reorder("start:nope", "start:b")), (None, None, None));
+        // Nothing of its own is pinned there: nothing to move.
+        c.bar.start_pins = None;
+        assert_eq!(c.reorder("start:a", "start:b"), None);
         assert_eq!(c, was);
     }
     #[test]

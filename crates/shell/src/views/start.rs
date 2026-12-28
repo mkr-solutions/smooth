@@ -125,19 +125,30 @@ fn recent(st: &State) -> usize {
     }
 }
 
-fn tile(ui: &mut Ui, r: Rect, id: &str) {
+/// The place of an app. One that is pinned can be taken to another place: it is darker while it is held.
+fn place(ui: &mut Ui, q: Rect, radius: f32, id: &str, name: &str, pinned: bool) {
+    let key = smooth_core::config::start_key(id);
+    if pinned && ui.st.held_row.as_deref() == Some(key.as_str()) {
+        ui.p.fill(q, radius, ui.c.track);
+    }
+    let s = ui.spot(q, name, radius, Act::Launch(id.into()));
+    s.alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    s.drag = pinned.then_some(key);
+}
+
+fn tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
-    ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    place(ui, q, 16.0, id, &name, pinned);
     let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
     ui.picture(&IconRef::App(key.into()), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
 }
 
-fn big_tile(ui: &mut Ui, r: Rect, id: &str) {
+fn big_tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool) {
     let name = ui.st.app_name(id);
     let q = r.inset(5.0, 4.0);
-    ui.spot(q, &name, 20.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    place(ui, q, 20.0, id, &name, pinned);
     let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
     ui.picture(&IconRef::App(key.into()), rect(q.cx() - BIG_ICON / 2.0, q.y + 14.0, BIG_ICON, BIG_ICON));
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 32.0, q.w - 10.0, 20.0), 12.5, 400, ui.c.text);
@@ -147,10 +158,10 @@ pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     if wide(st) {
-        let cols = columns(a.w);
-        for row in every(st).chunks(cols) {
-            for (id, r) in row.iter().zip(a.cut_top(BIG.1).columns(cols, 0.0)) {
-                big_tile(ui, r, id);
+        let (cols, pins) = (columns(a.w), pinned(st).len());
+        for (n, row) in every(st).chunks(cols).enumerate() {
+            for (i, (id, r)) in row.iter().zip(a.cut_top(BIG.1).columns(cols, 0.0)).enumerate() {
+                big_tile(ui, r, id, n * cols + i < pins);
             }
         }
         return;
@@ -162,7 +173,7 @@ pub fn body(ui: &mut Ui) {
     }
     for row in pins.chunks(COLS) {
         for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, id);
+            tile(ui, r, id, true);
         }
     }
     if recent(st) > 0 {
@@ -184,7 +195,7 @@ pub fn body(ui: &mut Ui) {
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
+            tile(ui, r, &app.id, false);
         }
     }
 }
@@ -286,5 +297,36 @@ mod tests {
         // And it is no larger than what is in it asks for.
         let few = size(&st, ctx);
         assert!(few.0 < all.0 && few.1 < all.1, "{few:?} {all:?}");
+    }
+
+    #[test]
+    fn what_is_pinned_can_be_taken_to_another_place_and_nothing_else() {
+        use windows::Win32::System::WinRT::*;
+        // The compositor wants one on its thread.
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.bar.start_pins = Some(vec!["b".into(), "c".into()]);
+        st.apps = ["a", "b", "c", "d"].iter().map(|id| App { id: id.to_string(), name: id.to_string(), ..Default::default() }).collect();
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        // The small Start and the one that takes the screen.
+        for wide in [false, true] {
+            st.cfg.search.launchpad = wide;
+            let mut taken = vec![];
+            gfx.offscreen(900, 900, 1.0, |p| {
+                p.inner(rect(0.0, 0.0, 900.0, 900.0), |p| {
+                    let mut ui = Ui::new(p, &st, Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 });
+                    body(&mut ui);
+                    taken = ui.out.spots.iter().map(|s| (s.label.clone(), s.drag.clone())).collect();
+                })
+            })
+            .unwrap();
+            let held: Vec<(&str, bool)> = taken.iter().map(|(name, key)| (name.as_str(), *key == Some(smooth_core::config::start_key(name)))).collect();
+            assert!(taken.iter().all(|(name, key)| key.is_none() || *key == Some(smooth_core::config::start_key(name))));
+            // The small one lists every app once more below the pinned ones; the wide one only the others.
+            let rest: &[(&str, bool)] = if wide { &[("a", false), ("d", false)] } else { &[("a", false), ("b", false), ("c", false), ("d", false)] };
+            assert_eq!(held, [&[("b", true), ("c", true)], rest].concat(), "wide: {wide}");
+        }
     }
 }

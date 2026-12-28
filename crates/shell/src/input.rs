@@ -44,6 +44,8 @@ pub enum Grab {
     Island(Island),
     /// A row of a list in the settings, on its way to another place in it.
     Row(String),
+    /// An app that is pinned in Start, on its way to another place among them.
+    Pin(String, Slot),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -213,6 +215,16 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
+                    // Start may be a panel of its own or what the pill has grown into: the app says what it is.
+                    (slot, Some(key)) if far > APP_DRAG && self.panel() == Some(&What::Start) && smooth_core::config::is_start_key(&key) => {
+                        let (slot, place) = (*slot, *place);
+                        self.hide_tip();
+                        self.feel(n, slot, place, None);
+                        self.st.held_row = Some(key.clone());
+                        self.grab = Grab::Pin(key, slot);
+                        self.dirty |= topic::VIEW;
+                        self.drag_pin(n, x, y);
+                    }
                     (Slot::Bar(i), Some(key)) if far > APP_DRAG => {
                         let (i, place) = (*i, *place);
                         self.hide_tip();
@@ -285,8 +297,25 @@ impl App {
                 self.drag_island(n, i, x);
             }
             Grab::Row(_) => self.drag_row(n, y),
+            Grab::Pin(..) => self.drag_pin(n, x, y),
             Grab::Window => {}
         }
+    }
+
+    /// The app that is held goes where the pointer is: over another pinned one it takes its place, and those between
+    /// move up by one. Then it is under the pointer itself, and stays until the pointer is over the next.
+    fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::Pin(key, slot) = &self.grab else { return };
+        let (key, slot) = (key.clone(), *slot);
+        let cells = self.screens[n].rows(slot);
+        let Some(onto) = smooth_core::layout::cell_at(&cells, x, y).filter(|k| *k != key && smooth_core::config::is_start_key(k)) else { return };
+        // Until now they may have been the ones of the bar.
+        let pins = crate::views::start::pinned(&self.st);
+        self.set(|c| {
+            c.bar.start_pins.get_or_insert(pins);
+            c.reorder(&key, &onto);
+        });
+        self.dirty |= topic::VIEW | topic::APPS;
     }
 
     /// The row that is held goes where the pointer is: once it is past the middle of another row, it takes its place.
@@ -641,7 +670,7 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Row(_) => {
+            Grab::Row(_) | Grab::Pin(..) => {
                 self.st.held_row = None;
                 self.dirty |= topic::VIEW;
             }
@@ -679,7 +708,7 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Row(_) => {
+            Grab::Row(_) | Grab::Pin(..) => {
                 self.st.held_row = None;
                 self.dirty |= topic::VIEW;
             }

@@ -52,7 +52,7 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
 its file is, or uninstalls it. *Settings → Search → Start fills the screen* makes Start a grid of every app in large icons, like
 Launchpad on a Mac; typing still searches. With *Show all apps* off it is the pinned ones alone, and only as large as they need.
-It stands in the middle of the screen either way.
+It stands in the middle of the screen either way, and the pinned apps can be dragged into another order.
 
 Search learns: what you open often comes first, from a list that stays on your computer (*Settings → Search → What I open often
 comes first*). `10 km in miles`, `72 f` or `5 fl oz in ml` converts, and with *Convert money* switched on `$20 in eur` does too, with

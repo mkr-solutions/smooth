@@ -84,6 +84,11 @@ pub fn drop_index(centres: &[f32], from: usize, x: f32, over: f32) -> (usize, Op
     (i, onto)
 }
 
+/// The one of these places that a point is in.
+pub fn cell_at<K: Clone>(cells: &[(K, Rect)], x: f32, y: f32) -> Option<K> {
+    cells.iter().find(|c| c.1.contains(x, y)).map(|c| c.0.clone())
+}
+
 pub fn move_item<T>(v: &mut Vec<T>, from: usize, to: usize) {
     if from != to && from < v.len() && to < v.len() {
         let x = v.remove(from);
@@ -123,6 +128,12 @@ pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_is_in_one_place_or_in_none() {
+        let cells = [("a", rect(0.0, 0.0, 10.0, 10.0)), ("b", rect(10.0, 0.0, 10.0, 10.0))];
+        assert_eq!((cell_at(&cells, 5.0, 5.0), cell_at(&cells, 15.0, 5.0), cell_at(&cells, 25.0, 5.0), cell_at(&cells, 5.0, 15.0)), (Some("a"), Some("b"), None, None));
+    }
     #[test]
     fn a_dropped_window_stays_on_its_screen() {
         let work = rect(-1920.0, 360.0, 1920.0, 1040.0);

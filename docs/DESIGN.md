@@ -316,6 +316,11 @@ beside its button (`layout::opens_from`), where a wide one leaned against the ed
 before, at the size of the search. Icons are loaded as large as they are drawn (`App::icon_size`), which empties the cache of icons
 when the setting changes.
 
+A pinned app in Start can be dragged to the place of another (`Grab::Pin`, `Input::drag_pin`). Its tile is called `start:` and the
+app (`config::start_key`); the one under the pointer is found among the tiles on the screen (`core::layout::cell_at`) and
+`Config::reorder` moves it there in `bar.start_pins`, which is written down the first time if Start showed the pins of the bar
+until then. The tile stays where it is drawn and is darker while held: the grid is the picture of the order.
+
 ## The genie
 
 *Genie when minimising* (`look.genie`) sends a window that is minimised into its place on the bar: into its own picture there if

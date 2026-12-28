@@ -103,6 +103,7 @@ the one at the bottom: *Arrangement → In the bar at the top*.
 | Start fills the screen | Every app as a large icon, like Launchpad on a Mac. Typing still searches. | *Start and search → Start fills the screen* |
 | Only the pinned apps | With *Show all apps* off, Start shows the pinned apps alone, in a panel no larger than they need. Search still finds everything. | *Start and search → Show all apps* |
 | Start in the middle | Start that fills the screen stands in the middle of it, however many apps it shows and wherever its button is on the bar. | — |
+| Arrange the pinned apps | Drag a pinned app onto another one: it takes that place and the ones between move up by one. Works in the small Start and in the one that fills the screen. | in Start itself |
 | Search learns | What is opened often comes first. The list stays on this computer. | *Start and search → What I open often comes first* |
 | Converting | `10 km in miles`, `72 f`, `5 fl oz in ml`. With *Convert money* on, `$20 in eur` too. | type it; *Start and search → Convert money* |
 | A look at a file | Choose a file with the arrows and Space shows it large without opening it. | Space on a result |
