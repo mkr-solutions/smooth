@@ -190,6 +190,8 @@ Some are our own finds, some were reported to the original project.
 - A window gets the button of the shortcut that is pinned for it.
 - A window that stays on top is not taken for the one used last.
 - The frame in Alt+Tab jumps, so that it does not pass behind the pictures.
+- The arrows up and down in Alt+Tab and All windows go to the row above or below. They used to go to the window beside, or past the
+  last one, and then no window had the frame.
 - A rare crash at the start is gone: a worker thread that ended at the wrong moment could take the compositor's ground away. It
   showed in the tests about one run in twenty.
 
@@ -205,6 +207,7 @@ Some are our own finds, some were reported to the original project.
 | Alt + the key above Tab | the windows of the app in front |
 | Delete in Alt+Tab or All windows | close the chosen window |
 | a number in Alt+Tab or All windows | go to that window |
+| the arrows in Alt+Tab or All windows | move the frame, up and down by a row |
 
 A copy started with `--try` takes no keys, so these work in the installed copy only.
 

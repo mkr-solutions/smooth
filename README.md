@@ -70,7 +70,7 @@ too, and *Settings → Search* lists the names you gave.
 *Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac, and come back out of it.
 
 **Alt+Tab** shows live windows, the one used last first. A quick press only switches and shows nothing. Type to filter, press a number to
-jump, Delete to close, and with Alt the key above Tab goes through the windows of the app in front. The window that is chosen has a
+jump, the arrows to move the frame (up and down by a row), Delete to close, and with Alt the key above Tab goes through the windows of the app in front. The window that is chosen has a
 cross to close it, the middle button closes any of them, and a click beside them all means never mind. A window that stays on top of the
 others, like a film in a corner, counts as used when it was used, not always. Under *Settings → Windows and switching*:
 whether minimised windows are among them, at the end or left out, only the windows of this screen, one window for each app, and how soon the

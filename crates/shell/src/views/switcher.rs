@@ -2,7 +2,7 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
-use smooth_core::rect;
+use smooth_core::{rect, Rect};
 
 const PAD: f32 = 16.0;
 const HEAD: f32 = 32.0;
@@ -93,34 +93,73 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
+/// The window one row up (`dy` below zero) or down from the chosen one, if there is a row there. `spots`: the places
+/// of the view as it was drawn; `list`: the windows in it. The cross that closes the chosen window and the field that
+/// filters are places too, but no windows: counted along, they led beside the row and past the last window.
+pub fn row(spots: &[Spot], list: &[isize], from: usize, dy: f32) -> Option<usize> {
+    let place = |h: &isize| spots.iter().find(|s| matches!(s.act, Act::Window(w) if w == *h)).map(|s| s.r);
+    let (which, tiles): (Vec<usize>, Vec<Rect>) = list.iter().enumerate().filter_map(|(i, h)| Some((i, place(h)?))).unzip();
+    let at = which.iter().position(|i| *i == from)?;
+    smooth_core::switch::row(&tiles, at, dy).map(|i| which[i])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn minimized_windows_have_a_picture_too() {
+    const SCREEN: Ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+
+    /// A state with windows to choose from. `minimized`: one for each.
+    fn windows(minimized: &[bool]) -> State {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for (i, minimized) in minimized.iter().enumerate() {
+            let hwnd = i as isize + 1;
+            st.wins.push(smooth_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized: *minimized, monitor: 0, topmost: false });
+            st.switch.push(hwnd);
+        }
+        st
+    }
+    /// What drawing the view leaves behind.
+    fn drawn(st: &State) -> Out {
         use windows::Win32::System::WinRT::*;
         // The compositor wants one on its thread.
         let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
-        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        let mut st = State::new(Default::default(), look);
-        for (hwnd, minimized) in [(1, false), (2, true)] {
-            st.wins.push(smooth_platform::wins::Win { hwnd, title: "Files".into(), aumid: String::new(), exe: String::new(), pid: 1, minimized, monitor: 0, topmost: false });
-            st.switch.push(hwnd);
-        }
-        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
-        let (w, h) = size(&st, ctx);
-        let mut shown = vec![];
+        let _queue = unsafe { CreateDispatcherQueueController(queue) };
+        let (w, h) = size(st, SCREEN);
+        let mut out = Out::default();
         let gfx = smooth_compose::Gfx::new().unwrap();
         gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
             p.inner(rect(0.0, 0.0, w, h), |p| {
-                let mut ui = Ui::new(p, &st, ctx);
+                let mut ui = Ui::new(p, st, SCREEN);
                 draw(&mut ui);
-                shown = ui.out.thumbs.iter().map(|t| t.0).collect();
+                out = ui.out;
             })
         })
         .unwrap();
+        out
+    }
+
+    #[test]
+    fn minimized_windows_have_a_picture_too() {
+        let shown: Vec<isize> = drawn(&windows(&[false, true])).thumbs.iter().map(|t| t.0).collect();
         assert_eq!(shown, [1, 2]);
+    }
+
+    #[test]
+    fn up_and_down_go_to_a_window_in_the_next_row_and_nowhere_else() {
+        // Five windows are three above and two below, which stand between them.
+        let mut st = windows(&[false; 5]);
+        let step = |st: &State, dy: f32| row(&drawn(st).spots, &st.switch, st.selected, dy);
+        for (from, down, up) in [(0, Some(3), None), (1, Some(3), None), (2, Some(4), None), (3, None, Some(0)), (4, None, Some(1))] {
+            st.selected = from;
+            assert_eq!((step(&st, 1.0), step(&st, -1.0)), (down, up), "from {from}");
+        }
+        // The field that filters is a place too, and it is the first one.
+        st.drafts.entry(Field::Filter).or_default().insert("f");
+        for (from, down, up) in [(0, Some(3), None), (2, Some(4), None), (4, None, Some(1))] {
+            st.selected = from;
+            assert_eq!((step(&st, 1.0), step(&st, -1.0)), (down, up), "from {from} with a filter");
+        }
     }
 
     #[test]

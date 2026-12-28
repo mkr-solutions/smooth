@@ -1,5 +1,6 @@
 //! Which windows Alt+Tab goes through, and in which order.
 use crate::config::{Minimised, Switcher};
+use crate::Rect;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -54,6 +55,14 @@ pub fn start(list: &[isize], front: isize, back: bool) -> usize {
         Some(w) if *w != front && !back => list.len() - 1,
         _ => 0,
     }
+}
+
+/// The window one row up (`dy` below zero) or down from the chosen one: in the nearest such row, the one that is
+/// nearest sideways. `tiles`: where each window is drawn, in the order of the list. Without such a row there is none.
+pub fn row(tiles: &[Rect], from: usize, dy: f32) -> Option<usize> {
+    let here = tiles.get(from)?;
+    let far = |r: &Rect| (r.y - here.y).abs() * 10.0 + (r.cx() - here.cx()).abs();
+    tiles.iter().enumerate().filter(|(_, r)| (r.y - here.y) * dy > 1.0).min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(i, _)| i)
 }
 
 #[cfg(test)]
@@ -114,6 +123,20 @@ mod tests {
         // Windows that were not in front since are older than those that were.
         assert_eq!(wins(by_use(stack(), &[9])), [9, 1, 2]);
     }
+    #[test]
+    fn a_step_up_or_down_stays_among_the_windows() {
+        use crate::rect;
+        // Three above, two below that stand between them, and one alone under those.
+        let tiles =
+            [rect(0.0, 0.0, 100.0, 80.0), rect(100.0, 0.0, 100.0, 80.0), rect(200.0, 0.0, 100.0, 80.0), rect(50.0, 80.0, 100.0, 80.0), rect(150.0, 80.0, 100.0, 80.0), rect(100.0, 160.0, 100.0, 80.0)];
+        let down: Vec<_> = (0..6).map(|i| row(&tiles, i, 1.0)).collect();
+        let up: Vec<_> = (0..6).map(|i| row(&tiles, i, -1.0)).collect();
+        assert_eq!(down, [Some(3), Some(3), Some(4), Some(5), Some(5), None]);
+        assert_eq!(up, [None, None, None, Some(0), Some(1), Some(3)]);
+        // Not from a place that is no window, and not in a single row.
+        assert_eq!((row(&tiles, 6, 1.0), row(&tiles[..3], 1, 1.0), row(&tiles[..3], 1, -1.0), row(&[], 0, 1.0)), (None, None, None, None));
+    }
+
     #[test]
     fn the_first_step_goes_to_the_window_before() {
         // The one in front is the head: one step on is the one before it.
