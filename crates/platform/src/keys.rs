@@ -83,6 +83,13 @@ struct Machine {
     /// Ctrl, Alt or Shift was held too, as at the beginning of a shortcut. Then letting go of Win does not mean Start.
     with: bool,
     alt: bool,
+    /// When the keyboard last said that Alt is down, and whether Windows has known of it since it went down. Another
+    /// program may keep Alt to itself for a while (PowerToys' Grab And Move does, to see whether a window is going to
+    /// be dragged): then Windows says it is up, and we know better.
+    alt_at: u32,
+    alt_seen: bool,
+    /// Alt is held for the windows that are being gone through.
+    switching: bool,
     shift: bool,
     alt_kept: bool,
     /// The key that is going through is the one above Tab, and it is to go through the windows of one app.
@@ -104,6 +111,9 @@ impl Default for Machine {
             kept: false,
             with: false,
             alt: false,
+            alt_at: 0,
+            alt_seen: false,
+            switching: false,
             shift: false,
             alt_kept: false,
             above: false,
@@ -143,12 +153,17 @@ struct Held {
     ctrl: bool,
 }
 
+/// How long Alt counts as held without Windows knowing of it and without the keyboard saying so again, in
+/// milliseconds. Longer than a keyboard waits before it repeats a key, which is a second at the most.
+const ALT_HELD_BACK: u32 = 1500;
+
 impl Machine {
     /// Some releases never arrive: after Win+L they go to the lock screen, and a program
     /// running as administrator keeps its keys to itself. Without this the letters typed next
     /// would be taken for shortcuts.
     fn agree(&mut self, vk: u16, h: Held, now: u32) {
         let win = matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN);
+        self.alt_seen |= self.alt && h.alt;
         if matches!(VIRTUAL_KEY(vk), VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
             // These change with this very event.
             return;
@@ -171,7 +186,11 @@ impl Machine {
                 self.down[VK_RWIN.0 as usize] = false;
             }
         }
-        self.alt &= h.alt;
+        // Windows not knowing of Alt means it was let go of where we could not see it, if Windows ever knew of it. If it
+        // never did, somebody holds it back: for as long as the keyboard goes on saying it is down, and while the
+        // windows are gone through, which ends when it comes up.
+        let held_back = !self.alt_seen && (self.switching || now.wrapping_sub(self.alt_at) < ALT_HELD_BACK);
+        self.alt &= h.alt || held_back;
         self.shift &= h.shift;
         if !h.ctrl {
             self.down[VK_LCONTROL.0 as usize] = false;
@@ -194,6 +213,7 @@ impl Machine {
         }
         let was = std::mem::replace(&mut self.down[i], down);
         let mut out = self.decide(vk, down, was, on, now);
+        self.switching = self.alt && (on.switching || matches!(out.key, Some(Key::Switch(_) | Key::SwitchApp(_))));
         if !down {
             out.swallow = std::mem::take(&mut self.eaten[i]);
         } else if !out.swallow {
@@ -237,6 +257,11 @@ impl Machine {
                         out.key = Some(Key::SwitchDone);
                     }
                     out.mask = std::mem::take(&mut self.alt_kept);
+                }
+                if down {
+                    // The keyboard says so again and again while the key is held and no other is.
+                    self.alt_at = now;
+                    self.alt_seen &= self.alt;
                 }
                 self.alt = down;
                 if self.win {
@@ -682,6 +707,46 @@ mod tests {
         assert!(v[1].swallow && !v[3].swallow && !v[4].swallow);
     }
     #[test]
+    fn alt_that_another_program_holds_back_is_still_alt() {
+        // PowerToys' Grab And Move keeps Alt to itself until it knows what it is for, and hands it to Windows with the
+        // next key. We saw it go down before that: Windows says it is up, and it is not.
+        let key = |m: &mut Machine, vk: u16, down: bool, on: &On, windows_has_alt: bool, now: u32| {
+            m.agree(vk, Held { win: false, alt: windows_has_alt, shift: false, ctrl: false }, now);
+            m.step(vk, down, on, now, false)
+        };
+        let switching = On { switching: true, ..ALL };
+        let mut m = Machine::default();
+        key(&mut m, ALT, true, &ALL, false, 1000);
+        assert_eq!(key(&mut m, TAB, true, &ALL, false, 1100), Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });
+        // The windows are there for as long as Alt is, and Tab goes on through them.
+        assert!(key(&mut m, TAB, false, &switching, false, 1150).swallow);
+        assert_eq!(key(&mut m, TAB, true, &switching, false, 9000).key, Some(Key::Switch(false)));
+        key(&mut m, TAB, false, &switching, false, 9050);
+        assert_eq!(key(&mut m, ALT, false, &switching, false, 9100).key, Some(Key::SwitchDone));
+        assert_eq!(key(&mut m, TAB, true, &ALL, false, 9200), Verdict::default(), "Alt is up: Tab is Tab");
+        // The same for the palette on Alt+Space.
+        let mut m = Machine::default();
+        let palette = On { palette: 1, ..ALL };
+        key(&mut m, ALT, true, &palette, false, 1000);
+        assert_eq!(key(&mut m, VK_SPACE.0, true, &palette, false, 1100), Verdict { swallow: true, mask: false, key: Some(Key::Palette) });
+        // Held for a long while first: the keyboard says so again and again.
+        let mut m = Machine::default();
+        for now in (1000..6000).step_by(40) {
+            key(&mut m, ALT, true, &ALL, false, now);
+        }
+        assert_eq!(key(&mut m, TAB, true, &ALL, false, 6100).key, Some(Key::Switch(false)));
+        // Let go of where we could not see it, behind the lock screen: after a while it is no longer taken for held.
+        let mut m = Machine::default();
+        key(&mut m, ALT, true, &ALL, false, 1000);
+        assert_eq!(key(&mut m, TAB, true, &ALL, false, 4000), Verdict::default());
+        // And at once where Windows did know of it: then nobody held it back.
+        let mut m = Machine::default();
+        key(&mut m, ALT, true, &ALL, false, 1000);
+        key(&mut m, 0x41, true, &ALL, true, 1100);
+        key(&mut m, 0x41, false, &ALL, true, 1150);
+        assert_eq!(key(&mut m, TAB, true, &ALL, false, 1200), Verdict::default());
+    }
+    #[test]
     fn a_release_that_never_came() {
         let mut m = Machine::default();
         // Win+L; Win is let go on the lock screen.
@@ -789,10 +854,11 @@ mod tests {
             let release = v.iter().zip(keys).find(|(_, k)| *k == &(LWIN, false)).unwrap().0;
             assert_eq!(*release, Verdict { swallow: false, mask: true, key: None });
         }
-        // Alt was let go where we could not see it, over a program running as administrator.
+        // Alt was let go where we could not see it, over a program running as administrator. A while ago: just now it
+        // could as well be held back by another program, see `alt_that_another_program_holds_back_is_still_alt`.
         let mut m = Machine::default();
         m.step(ALT, true, &ALL, 0, false);
-        m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false }, 0);
+        m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false }, 5000);
         assert_eq!(run(&mut m, &ALL, &[(LWIN, true), (LWIN, false)])[1].key, Some(Key::Win));
     }
     #[test]

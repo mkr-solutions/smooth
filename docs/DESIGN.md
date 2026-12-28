@@ -132,7 +132,10 @@ Slow work (files, network, icons, sound, media) lives on other threads and answe
 
 The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did
 not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
-its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
+its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. Alt is
+the exception while Windows has not known of it since it went down: then another program is holding it back (*Grab And Move* of
+PowerToys does, until the next key), and it counts as held for as long as the keyboard repeats it and while the windows are gone
+through (`Machine::agree`, `ALT_HELD_BACK`). Without that the first Tab went to Windows, which opened its own switcher. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
 Windows opens its own Start when Win is released and no other key came in between, so a key without a meaning is slipped in. While some games

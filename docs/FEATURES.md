@@ -199,6 +199,8 @@ Some are our own finds, some were reported to the original project.
 - The frame in Alt+Tab jumps, so that it does not pass behind the pictures.
 - The arrows up and down in Alt+Tab and All windows go to the row above or below. They used to go to the window beside, or past the
   last one, and then no window had the frame.
+- Alt+Tab is ours from the first press where another program keeps Alt to itself for a moment, as *Grab And Move* of PowerToys
+  does. Windows' own switcher used to open first, and ours behind it at the second press.
 - A key chosen for the command palette works at once. It used to wait for Smooth to be started again.
 - Start that fills the screen is in the middle of it. It used to lean against the left edge when its button was left of the middle.
 - A rare crash at the start is gone: a worker thread that ended at the wrong moment could take the compositor's ground away. It
