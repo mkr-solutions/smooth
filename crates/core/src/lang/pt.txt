@@ -622,6 +622,7 @@ Date = Data
 Apps on the screen = Apps no ecrã
 Next to the app in front, as icons. A click brings one to the front = Ao lado da app em primeiro plano, como ícones. Um clique trá-la para a frente
 Minimised windows = Janelas minimizadas
+Minimise = Minimizar
 Names = Nomes
 Join = Entrar
 Script = Script

@@ -621,6 +621,7 @@ Date = 日期
 Apps on the screen = 屏幕上的应用
 Next to the app in front, as icons. A click brings one to the front = 以图标显示在最前面的应用旁边。点按即可切到最前
 Minimised windows = 最小化的窗口
+Minimise = 最小化
 Names = 名称
 Join = 加入
 Script = 脚本

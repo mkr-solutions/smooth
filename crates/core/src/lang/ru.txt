@@ -618,6 +618,7 @@ Date = Дата
 Apps on the screen = Приложения на экране
 Next to the app in front, as icons. A click brings one to the front = Рядом с активным приложением, значками. Щелчок выводит его вперёд
 Minimised windows = Свёрнутые окна
+Minimise = Свернуть
 Names = Названия
 Join = Войти
 Script = Скрипт

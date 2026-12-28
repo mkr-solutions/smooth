@@ -242,6 +242,8 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    /// Close the settings for good: they do not wait on the bar.
+    Leave,
     App(String),
     Launch(String),
     Admin(String),

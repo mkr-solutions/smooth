@@ -620,6 +620,7 @@ Date = Tarih
 Apps on the screen = Ekrandaki uygulamalar
 Next to the app in front, as icons. A click brings one to the front = Öndeki uygulamanın yanında, simge olarak. Tıklayınca öne gelir
 Minimised windows = Küçültülmüş pencereler
+Minimise = Simge durumuna küçült
 Names = Adlar
 Join = Katıl
 Script = Betik

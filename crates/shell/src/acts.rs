@@ -84,6 +84,10 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
+            Act::Leave => {
+                self.close(true);
+                self.forget_settings();
+            }
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Launch(id) => self.launch(id, false),

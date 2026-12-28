@@ -128,7 +128,9 @@ Turn on *Settings → Bar → Floating panels* to open Start, search, quick sett
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.
 
 Every island except the apps can be hidden under *Settings → Bar → Islands*, and comes back to the place it had. A hidden pill still
-comes out for notifications, codes, screenshots and the volume. The settings stay open until you close them, so you can try things out meanwhile.
+comes out for notifications, codes, screenshots and the volume. The settings stay open until you close them, so you can try things out meanwhile. Where minimised windows wait on the bar
+(*Settings → Bar → Apps → Minimised windows*), the settings can wait there too: their – button, or going on with another window,
+puts them there, and × closes them for good.
 For ten minutes after that they wait on the bar next to the minimised windows and open on the page they were on.
 
 *Settings → Bar → Island at the top* takes the pill out of the bar and makes it part of the top edge of the screen, in the middle. There it

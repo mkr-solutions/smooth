@@ -875,7 +875,10 @@ impl App {
                     if here(&self.shown.menu) {
                         self.close_menu();
                     }
-                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
+                    if self.panel().is_some_and(|w| crate::overlay::put_away(&self.st, w)) && !wins::own(wins::foreground()) {
+                        // Another window is used now: the settings wait on the bar. A dialog of their own is no other.
+                        self.close(false);
+                    } else if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
                         // What is typed now goes elsewhere.
                         self.set_field(None);
                     }
@@ -2202,6 +2205,10 @@ impl App {
             self.st.settings_kept = page;
             self.dirty |= topic::VIEW;
         }
+    }
+    /// They were closed, not put away.
+    pub fn forget_settings(&mut self) {
+        self.keep_settings(None);
     }
     pub fn close(&mut self, back: bool) {
         self.clear_tray_menu();

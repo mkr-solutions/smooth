@@ -60,6 +60,12 @@ pub fn stays(w: &What) -> bool {
     matches!(w, What::Settings(_))
 }
 
+/// Settings that have a place on the bar to wait at can be put away there: with their own button, or by going on with
+/// another window. Without that place they stay open, as they would be far to fetch.
+pub fn put_away(st: &crate::state::State, w: &What) -> bool {
+    matches!(w, What::Settings(_)) && st.cfg.bar.minimised
+}
+
 /// The island that normally expands, even when the panel is set to float.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
@@ -1258,6 +1264,18 @@ fn plan_thumbs(list: &[(isize, Rect)], shown: bool, pending_at: Option<Instant>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_are_put_away_only_where_they_have_a_place_to_wait() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = crate::state::State::new(Default::default(), look);
+        let settings = What::Settings(crate::state::Page::Look);
+        st.cfg.bar.minimised = false;
+        assert!(!put_away(&st, &settings) && stays(&settings));
+        st.cfg.bar.minimised = true;
+        assert!(put_away(&st, &settings));
+        // Nothing else waits there.
+        assert!(!put_away(&st, &What::Start) && !put_away(&st, &What::Welcome(0)));
+    }
     #[test]
     fn refreshes_do_not_starve_pending_window_previews() {
         let t0 = Instant::now();

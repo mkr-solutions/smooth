@@ -278,6 +278,9 @@ reaches it), whether the pointer called it back, whether something of it is open
   if the rest of the bar follows.
 - A pill that was switched off comes into the row only for a notification, a code, a screenshot or the volume, and leaves again.
 - The settings stay open while other windows are used, unless one of them goes full screen on that monitor. Every other panel closes.
+  Where minimised windows wait on the bar the settings have a place to wait too (`overlay::put_away`), so there they are put away
+  when another window takes the keyboard, and by a button of their own; a dialog of this program (`wins::own`) is no other window,
+  and a click on the bar takes no keyboard away. Their × is then `Act::Leave`: closed and forgotten.
 - Settings that are closed, or give way to another panel, are put away rather than gone (`State::settings_kept`, `App::keep_settings`):
   for ten minutes (`SETTINGS_KEPT`, one timer, `Tick::Kept`) they stand among the minimised windows on the bar, and whatever opens
   the settings with no page in mind opens the page they were on (`state::settings_page`). A page that is asked for is that page.

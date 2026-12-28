@@ -619,6 +619,7 @@ Date = Datum
 Apps on the screen = Aplikace na obrazovce
 Next to the app in front, as icons. A click brings one to the front = Vedle aplikace v popředí jako ikony. Kliknutím ji přenesete dopředu
 Minimised windows = Minimalizovaná okna
+Minimise = Minimalizovat
 Names = Názvy
 Join = Připojit
 Script = Skript

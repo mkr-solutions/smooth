@@ -539,6 +539,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.cfg.windows.except = vec!["game.exe".into()];
                 What::Settings(Page::Connect)
             }
+            // With a place on the bar to wait at: a button to put them away next to the one that closes them.
+            Some(("settings", "away")) => {
+                st.cfg.bar.minimised = true;
+                What::Settings(Page::General)
+            }
             Some(("settings", p)) => {
                 let p = page(p)?;
                 st.cfg.general.advanced = p.advanced();

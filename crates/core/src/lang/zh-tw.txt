@@ -621,6 +621,7 @@ Date = 日期
 Apps on the screen = 螢幕上的 App
 Next to the app in front, as icons. A click brings one to the front = 以圖像顯示在最前面的 App 旁邊。按一下即可移到最前
 Minimised windows = 最小化的視窗
+Minimise = 最小化
 Names = 名稱
 Join = 加入
 Script = 指令碼

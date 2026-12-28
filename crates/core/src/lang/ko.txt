@@ -619,6 +619,7 @@ Date = 날짜
 Apps on the screen = 화면의 앱
 Next to the app in front, as icons. A click brings one to the front = 앞에 있는 앱 옆에 아이콘으로 표시. 클릭하면 앞으로 가져옴
 Minimised windows = 최소화된 창
+Minimise = 최소화
 Names = 이름
 Join = 참가
 Script = 스크립트

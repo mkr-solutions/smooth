@@ -74,7 +74,12 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    // With a place on the bar to wait at, closing is for good and putting away is its own button.
+    let away = ui.st.cfg.bar.minimised;
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), if away { Act::Leave } else { Act::Close }).tip = Some(tr("Close").into());
+    if away {
+        ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::MINIMISE, tr("Minimise"), Act::Close).tip = Some(tr("Minimise").into());
+    }
     ui.text(page(p).1, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.

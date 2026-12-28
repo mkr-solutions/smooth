@@ -618,6 +618,7 @@ Date = Dátum
 Apps on the screen = Alkalmazások a képernyőn
 Next to the app in front, as icons. A click brings one to the front = Az elöl lévő alkalmazás mellett, ikonként. Kattintásra előre kerül
 Minimised windows = Kis méretű ablakok
+Minimise = Kis méret
 Names = Nevek
 Join = Csatlakozás
 Script = Szkript

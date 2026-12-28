@@ -620,6 +620,7 @@ Date = 日付
 Apps on the screen = 画面上のアプリ
 Next to the app in front, as icons. A click brings one to the front = 手前のアプリの隣にアイコンで表示。クリックで手前に出します
 Minimised windows = 最小化したウインドウ
+Minimise = 最小化
 Names = 名前
 Join = 参加
 Script = スクリプト

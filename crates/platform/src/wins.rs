@@ -201,6 +201,10 @@ pub fn pid(h: HWND) -> u32 {
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
     p
 }
+/// Whether a window is one of this program: its own dialogs are.
+pub fn own(h: isize) -> bool {
+    h != 0 && pid(hwnd(h)) == std::process::id()
+}
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }

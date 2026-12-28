@@ -622,6 +622,7 @@ Date = Ngày
 Apps on the screen = Ứng dụng trên màn hình
 Next to the app in front, as icons. A click brings one to the front = Bên cạnh ứng dụng phía trước, dạng biểu tượng. Bấm để đưa lên trước
 Minimised windows = Cửa sổ thu nhỏ
+Minimise = Thu nhỏ
 Names = Tên
 Join = Tham gia
 Script = Tập lệnh
