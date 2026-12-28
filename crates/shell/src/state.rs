@@ -102,6 +102,17 @@ pub enum Leaf {
     Keep(Tab),
 }
 
+/// How long the settings know where they were left, in milliseconds. After that they begin at the beginning again.
+pub const SETTINGS_KEPT: u64 = 10 * 60 * 1000;
+/// The page the settings open on. Asked for with no page in mind, which is their first one, they open where they were
+/// left a little while ago. A page that was asked for is that page.
+pub fn settings_page(asked: Page, kept: Option<Page>) -> Page {
+    match asked {
+        Page::General => kept.unwrap_or(asked),
+        _ => asked,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
@@ -537,6 +548,9 @@ pub struct State {
     pub in_use: os::privacy::InUse,
     /// The row of a list in the settings that is being dragged.
     pub held_row: Option<String>,
+    /// The page of the settings that was open a little while ago, while they are put away: they open there again, and
+    /// have a place on the bar among the windows that wait there.
+    pub settings_kept: Option<Page>,
     /// What other programs say they are doing, the newest first.
     pub activities: Vec<smooth_core::activity::Activity>,
     /// The last line of each of the user's scripts, in their order.
@@ -666,6 +680,7 @@ impl State {
             plans: vec![],
             in_use: Default::default(),
             held_row: None,
+            settings_kept: None,
             files_of: None,
             lingering: vec![],
             activities: vec![],
@@ -1075,6 +1090,16 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_open_where_they_were_left() {
+        // Asked for with no page in mind, as the button in Home and the app in Start do.
+        assert_eq!(settings_page(Page::General, Some(Page::Windows)), Page::Windows);
+        assert_eq!(settings_page(Page::General, None), Page::General);
+        // A page that was asked for is that page, whatever was open before.
+        assert_eq!(settings_page(Page::Privacy, Some(Page::Windows)), Page::Privacy);
+        assert_eq!(SETTINGS_KEPT, 600_000);
+    }
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

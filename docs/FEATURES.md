@@ -36,7 +36,11 @@ The settings are short to begin with. *Advanced settings*, at the bottom of the 
 to tinker: *Bar at the top*, *Arrangement*, *Quick settings*, *Windows and switching* and *Other apps*. Nothing is hidden from
 `config.toml` either way.
 
-The settings stay open next to other windows, so a change can be tried while they are there.
+The settings stay open next to other windows, so a change can be tried while they are there. Closed, they wait on the bar next
+to the minimised windows for ten minutes: a click there, or on any button that opens the settings, brings them back on the page
+they were on. After ten minutes they begin at *General* again. (They wait on the bar only where minimised windows do.)
+
+![The settings waiting on the bar beside two minimised windows](images/features/bar-settings.png)
 
 ## The bar
 

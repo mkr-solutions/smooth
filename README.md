@@ -129,6 +129,7 @@ If the bar is at the top, panels open below it. Turn the switch off to let the i
 
 Every island except the apps can be hidden under *Settings → Bar → Islands*, and comes back to the place it had. A hidden pill still
 comes out for notifications, codes, screenshots and the volume. The settings stay open until you close them, so you can try things out meanwhile.
+For ten minutes after that they wait on the bar next to the minimised windows and open on the page they were on.
 
 *Settings → Bar → Island at the top* takes the pill out of the bar and makes it part of the top edge of the screen, in the middle. There it
 always shows the time, with one small thing beside it: the cover of what is playing, a timer, the next event. Notifications, the volume and

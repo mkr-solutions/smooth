@@ -121,6 +121,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     }
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // The settings were put away a little while ago: they wait on the bar.
+        "bar-settings" => {
+            st.cfg.bar.show(Island::Folders, true);
+            st.cfg.bar.set_minimised(true);
+            for w in st.wins.iter_mut().filter(|w| w.hwnd == 21) {
+                w.minimized = true;
+            }
+            st.settings_kept = Some(Page::Look);
+            return Some(vec![]);
+        }
         "bar-keyboard" => {
             st.keyboard = Some(("EN".into(), "English (United States)".into()));
             return Some(vec![]);

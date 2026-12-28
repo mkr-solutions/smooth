@@ -716,7 +716,9 @@ const BADGE: f32 = 20.0;
 fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
     let all = &st.cfg.bar.folders;
     let waiting = st.minimised_on(ctx.monitor);
-    if all.is_empty() && !st.cfg.bar.bin && waiting.is_empty() {
+    // The settings wait here like a window that was minimised, for as long as they know where they were.
+    let settings = st.settings_kept.filter(|_| st.cfg.bar.minimised);
+    if all.is_empty() && !st.cfg.bar.bin && waiting.is_empty() && settings.is_none() {
         return;
     }
     let icon = st.cfg.bar.icon_size;
@@ -773,6 +775,23 @@ fn folders(f: &mut Flow, st: &State, ctx: Ctx) {
             }
             ui.out.thumbs.push((w.hwnd, shot));
         });
+    }
+    if let Some(page) = settings {
+        let name = tr("Settings");
+        let back = Act::Open(What::Settings(page));
+        if names {
+            let (short, wide) = shortened(f.sh, name, 12.5, 400, NAME);
+            f.add(8.0 + 20.0 + 6.0 + wide + 9.0, |ui, r| {
+                ui.spot(r.inset(1.0, 4.0), name, 10.0, back.clone());
+                ui.p.icon(g::SETTINGS, rect(r.x + 8.0, r.cy() - 10.0, 20.0, 20.0), 15.0, c.dim);
+                ui.text(&short, rect(r.x + 34.0, r.y, wide, r.h), 12.5, 400, c.dim);
+            });
+        } else {
+            f.add(SHELF, |ui, r| {
+                ui.spot(r.center(SHELF - 4.0, 34.0), name, 9.0, back.clone()).tip = Some(name.into());
+                ui.p.icon(g::SETTINGS, r.center(24.0, 24.0), 18.0, c.dim);
+            });
+        }
     }
     if st.cfg.bar.bin {
         f.add(SLOT, |ui, r| {
@@ -1203,6 +1222,45 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let st = State::new(Default::default(), look);
         assert!(matches!(whole(&st, Island::ShowDesktop), Some((_, Act::ShowDesktop))));
+    }
+
+    #[test]
+    fn settings_that_were_put_away_wait_among_the_minimised_windows() {
+        use super::*;
+        use windows::Win32::System::WinRT::*;
+        // The compositor wants one on its thread.
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        (st.cfg.bar.bin, st.cfg.bar.minimised) = (true, true);
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        // How wide the island is, and the pages that its buttons open.
+        let island = |st: &State| {
+            let (w, h) = size(st, &smooth_compose::Gfx::fonts().unwrap(), ctx, Island::Folders);
+            let mut pages = vec![];
+            gfx.offscreen(w.ceil().max(1.0) as u32, h.ceil() as u32, 1.0, |p| {
+                p.inner(rect(0.0, 0.0, w, h), |p| {
+                    let mut ui = Ui::new(p, st, ctx);
+                    draw(&mut ui, Island::Folders);
+                    pages = ui.out.spots.iter().filter_map(|s| if let Act::Open(What::Settings(page)) = s.act { Some(page) } else { None }).collect();
+                })
+            })
+            .unwrap();
+            (w, pages)
+        };
+        let alone = island(&st);
+        assert!(alone.1.is_empty());
+        for names in [smooth_core::config::WaitLook::Names, smooth_core::config::WaitLook::Pictures] {
+            st.cfg.bar.minimised_as = names;
+            st.settings_kept = Some(Page::Look);
+            let with = island(&st);
+            assert!(with.0 > alone.0 + 30.0 && with.1 == [Page::Look], "{names:?}: {with:?}");
+        }
+        // Who wants no windows waiting on the bar has no settings waiting there either. They still know their page.
+        st.cfg.bar.minimised = false;
+        assert_eq!(island(&st), alone);
     }
 
     #[test]

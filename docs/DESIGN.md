@@ -273,6 +273,9 @@ reaches it), whether the pointer called it back, whether something of it is open
   if the rest of the bar follows.
 - A pill that was switched off comes into the row only for a notification, a code, a screenshot or the volume, and leaves again.
 - The settings stay open while other windows are used, unless one of them goes full screen on that monitor. Every other panel closes.
+- Settings that are closed, or give way to another panel, are put away rather than gone (`State::settings_kept`, `App::keep_settings`):
+  for ten minutes (`SETTINGS_KEPT`, one timer, `Tick::Kept`) they stand among the minimised windows on the bar, and whatever opens
+  the settings with no page in mind opens the page they were on (`state::settings_page`). A page that is asked for is that page.
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
 - The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.

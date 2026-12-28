@@ -91,6 +91,8 @@ pub enum Tick {
     Restyle,
     Display,
     Trim,
+    /// The settings have been put away for so long that they forget where they were.
+    Kept,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -828,6 +830,11 @@ impl App {
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
+            Tick::Kept => {
+                if self.st.settings_kept.take().is_some() {
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -2028,6 +2035,10 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let what = match what {
+            What::Settings(p) => What::Settings(settings_page(p, self.st.settings_kept)),
+            w => w,
+        };
         // Something else takes the place of the windows that were there to look at.
         if self.st.overview && what != What::Switcher {
             self.clear_switch();
@@ -2072,6 +2083,12 @@ impl App {
         }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
+        // Something else takes the place of the settings: they are put away, not closed for good.
+        match (self.panel().cloned(), &what) {
+            (_, What::Settings(_)) => self.keep_settings(None),
+            (Some(What::Settings(p)), _) => self.keep_settings(Some(p)),
+            _ => {}
+        }
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
         self.shown.tip = None;
@@ -2195,11 +2212,26 @@ impl App {
             self.close(false);
         }
     }
+    /// The settings are put away on this page, or are open again. Put away they have a place on the bar and open
+    /// where they were, until that was long ago.
+    fn keep_settings(&mut self, page: Option<Page>) {
+        self.cancel(Tick::Kept);
+        if page.is_some() {
+            self.after(Tick::Kept, SETTINGS_KEPT);
+        }
+        if self.st.settings_kept != page {
+            self.st.settings_kept = page;
+            self.dirty |= topic::VIEW;
+        }
+    }
     pub fn close(&mut self, back: bool) {
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        if let What::Settings(page) = p.what {
+            self.keep_settings(Some(page));
+        }
         if p.what == What::Switcher {
             self.clear_switch();
         }
