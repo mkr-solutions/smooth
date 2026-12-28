@@ -47,7 +47,8 @@ pub fn data_dir() -> PathBuf {
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
-const EPOCH: i64 = 11_644_473_600;
+/// The seconds from 1601, where the times of Windows begin, to 1970.
+pub const EPOCH: i64 = 11_644_473_600;
 /// Seconds of local time for a moment in UTC, daylight saving included.
 pub fn to_local(utc: i64) -> i64 {
     unsafe {

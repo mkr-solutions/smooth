@@ -10,7 +10,7 @@ pub struct Entry {
     pub name: String,
     pub path: String,
     pub folder: bool,
-    /// When it was changed or got here, whichever is later.
+    /// When it was changed or got here, whichever is later: seconds since 1970.
     pub changed: i64,
     /// Its content is in the cloud. Looking into it would fetch it.
     pub away: bool,

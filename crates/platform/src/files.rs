@@ -36,7 +36,8 @@ pub fn list(path: &str) -> Option<Vec<Entry>> {
     use std::os::windows::fs::MetadataExt;
     // `C:` alone is wherever this program happens to be on that disk.
     let dir = if path.ends_with(':') { format!("{path}\\") } else { path.to_string() };
-    let seconds = |t: u64| (t / 10_000_000) as i64;
+    // Windows counts from 1601; everything here goes by the seconds since 1970.
+    let seconds = |t: u64| (t / 10_000_000) as i64 - crate::util::EPOCH;
     let all = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| {
         // Comes with the name, so the files themselves are not touched.
         let m = e.metadata().ok()?;
@@ -152,6 +153,18 @@ pub fn watch_folder(dir: String, on: std::sync::Arc<std::sync::atomic::AtomicBoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_dated_on_the_clock_that_everything_else_goes_by() {
+        let dir = std::env::temp_dir().join(format!("smooth-dated-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("new.txt"), "written by a test of Smooth").unwrap();
+        let found = list(&dir.to_string_lossy()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Written just now: what asks for the files of today compares it with `util::now`.
+        let now = crate::util::now();
+        assert!((found[0].changed - now).abs() < 120, "{} {now}", found[0].changed);
+    }
 
     #[test]
     #[ignore = "leaves a small file in the Recycle Bin of whoever runs it"]
