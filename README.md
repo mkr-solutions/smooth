@@ -32,7 +32,7 @@ light up from the point of the click, islands rise to meet the pointer. There is
 three speeds.
 
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a
-notification, a volume change, a microphone or camera in use, a login code to copy. With *Settings → Home panel → Music in the
+notification, a volume change, a microphone or camera in use and the program that began to use it, a login code to copy. With *Settings → Home panel → Music in the
 pill* off, the music stays in the panel and the pill keeps to the rest. Click it and it becomes the home panel:
 
 - player with seeking, timer and focus mode;

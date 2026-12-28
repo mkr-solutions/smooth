@@ -719,3 +719,5 @@ Asks the European Central Bank for the rates of the day = Hỏi Ngân hàng Trun
 Short names = Tên ngắn
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = “10 km in miles” sẽ quy đổi. Phím cách hiện tệp đã chọn bằng phím mũi tên. Ctrl + K trong bảng lệnh đặt cho kết quả một tên ngắn của riêng bạn.
 Hibernate = Ngủ đông
+Camera = Máy ảnh
+Microphone = Micrô

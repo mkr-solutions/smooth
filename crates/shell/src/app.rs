@@ -1126,8 +1126,16 @@ impl App {
                 }
             }
             Msg::InUse(v) => {
+                // Whoever has just begun to watch or to listen is named, once. The mark in the status stays.
+                let began = |was: &[String], now: &[String]| now.iter().find(|a| !was.contains(a)).cloned();
+                let camera = began(&st.in_use.camera, &v.camera).map(|a| (crate::ui::g::CAMERA, a, tr("Camera")));
+                let new = camera.or_else(|| began(&st.in_use.microphone, &v.microphone).map(|a| (crate::ui::g::MIC, a, tr("Microphone"))));
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
+                if let Some((glyph, app, what)) = new {
+                    let name = self.st.app_name(&app);
+                    self.hint(glyph, &name, what, false);
+                }
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),

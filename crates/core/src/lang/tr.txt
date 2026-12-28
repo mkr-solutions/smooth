@@ -717,3 +717,5 @@ Asks the European Central Bank for the rates of the day = Günün kurlarını Av
 Short names = Kısa adlar
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = “10 km in miles” dönüştürür. Boşluk, oklarla seçilen dosyayı gösterir. Komut paletinde Ctrl + K bir sonuca kendi kısa adınızı verir.
 Hibernate = Hazırda beklet
+Camera = Kamera
+Microphone = Mikrofon

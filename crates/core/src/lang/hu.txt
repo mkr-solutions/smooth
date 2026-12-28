@@ -715,3 +715,5 @@ Asks the European Central Bank for the rates of the day = Az Európai Központi 
 Short names = Rövid nevek
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = A „10 km in miles” átvált. A szóköz megmutatja a nyilakkal kiválasztott fájlt. A Ctrl + K a parancspalettán saját rövid nevet ad egy találatnak.
 Hibernate = Hibernálás
+Camera = Kamera
+Microphone = Mikrofon

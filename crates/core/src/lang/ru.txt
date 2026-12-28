@@ -715,3 +715,5 @@ Asks the European Central Bank for the rates of the day = Запрашивает
 Short names = Короткие имена
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = «10 km in miles» пересчитывает. Пробел показывает файл, выбранный стрелками. Ctrl + K в палитре команд даёт результату ваше короткое имя.
 Hibernate = Гибернация
+Camera = Камера
+Microphone = Микрофон

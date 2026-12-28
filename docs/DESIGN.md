@@ -237,7 +237,8 @@ theirs.
 Small things are told in a word or two and are gone again (`Hint`, *Notifications → Small things*): the battery charges or has become
 low (`power_news`), a paired Bluetooth device has connected (`came`; a watcher in `platform/net.rs` says when to look), Caps Lock is on or
 off. The lamp of Caps Lock is read in the keyboard hook when the key goes up; from anywhere else the answer is that of a thread which has
-not seen the key. Nothing of this is said in a game.
+not seen the key. Nothing of this is said in a game. A program that begins to use the camera or the microphone is named the same
+way, once (`Msg::InUse`); the mark in the status stays for as long as it does.
 
 *Black island* makes the pill, and what grows out of it, black instead of glass (`State::black`, `Palette::ink`): then it is a piece of the
 edge of the screen, like the island of a phone. Each surface asks for its own colours (`Ui::on`, `State::pal_of`), because what is on black

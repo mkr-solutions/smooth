@@ -718,3 +718,5 @@ Asks the European Central Bank for the rates of the day = 向歐洲中央銀行�
 Short names = 短名稱
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = 輸入「10 km in miles」可換算。空白鍵顯示以方向鍵選取的檔案。在命令選擇區按 Ctrl + K，可為結果取一個自己的短名稱。
 Hibernate = 休眠
+Camera = 相機
+Microphone = 麥克風
