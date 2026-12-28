@@ -98,10 +98,11 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
 }
 /// What Smooth itself does when asked by name: the name in English, and the result.
 fn commands(st: &State) -> Vec<(&'static str, Hit)> {
-    let all: [(&'static str, char, Act); 15] = [
+    let all: [(&'static str, char, Act); 16] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Hibernate", g::HIBERNATE, Act::Session(Session::Hibernate)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
@@ -115,7 +116,11 @@ fn commands(st: &State) -> Vec<(&'static str, Hit)> {
         ("Command palette", g::SEARCH, Act::Open(What::Palette)),
         ("All windows", g::APPS, Act::Overview(None)),
     ];
-    let there = |name: &str| name != "Weather" || st.weather.is_some();
+    let there = |name: &str| match name {
+        "Weather" => st.weather.is_some(),
+        "Hibernate" => st.hibernate,
+        _ => true,
+    };
     all.into_iter().filter(|c| there(c.0)).map(|(name, glyph, act)| (name, hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, 0))).collect()
 }
 fn setting(name: &'static str, url: &str, glyph: char, score: i32) -> Hit {
@@ -321,11 +326,12 @@ fn page(st: &State, s: &Sub) -> Vec<Hit> {
             let all = [
                 ("Lock", g::LOCK, Session::Lock),
                 ("Sleep", g::MOON, Session::Sleep),
+                ("Hibernate", g::HIBERNATE, Session::Hibernate),
                 ("Restart", g::RESTART, Session::Restart),
                 ("Shut down", g::POWER, Session::ShutDown),
                 ("Sign out", g::SIGN_OUT, Session::SignOut),
             ];
-            all.into_iter().map(|(name, glyph, s)| hit(tr(name), "", IconRef::Glyph(glyph), tr("Command"), Act::Session(s), 0)).collect()
+            all.into_iter().filter(|c| c.2 != Session::Hibernate || st.hibernate).map(|(name, glyph, s)| hit(tr(name), "", IconRef::Glyph(glyph), tr("Command"), Act::Session(s), 0)).collect()
         }
         Sub::More(h) => {
             let rest = h.more.iter().map(|(glyph, name, act)| hit(name, "", IconRef::Glyph(*glyph), "", act.clone(), 0));

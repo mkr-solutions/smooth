@@ -716,3 +716,4 @@ Convert money = 通貨を換算
 Asks the European Central Bank for the rates of the day = その日のレートを欧州中央銀行に問い合わせます
 Short names = 短い名前
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = 「10 km in miles」で換算します。矢印キーで選んだファイルはスペースで表示できます。コマンド パレットの Ctrl + K で、結果に自分の短い名前を付けられます。
+Hibernate = 休止状態

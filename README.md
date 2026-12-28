@@ -60,7 +60,7 @@ opening it, like Quick Look on a Mac; Space or Escape puts it away.
 **The command palette** is the same search in the middle of the screen, on Alt+Space or Win+Alt+Space (*Settings → Search → Command
 palette*; off until you choose one, and typing `command palette` into Start opens it too). A result can open a page of its own:
 Terminal asks which of its profiles to open, and there are pages for the open windows, what was copied, the settings of Windows and
-turning the computer off. Backspace in an empty field or Escape goes back a page, Ctrl+K or a right click lists everything else that
+turning the computer off (Hibernate is among them where the computer can). Backspace in an empty field or Escape goes back a page, Ctrl+K or a right click lists everything else that
 can be done with a result, and Ctrl+Enter opens an app or a profile as administrator. Alt+Space is otherwise the menu of a window, and
 Win+Alt+Space belongs to the Command Palette of PowerToys where that runs, so the key is yours to choose. That list also gives a
 result a short name of your own, `np` for an app or `ub` for a profile of Terminal: typed in full it is the first answer, in Start

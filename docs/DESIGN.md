@@ -575,6 +575,11 @@ is asked once. A name is checked to be a plain file name before it becomes part 
 (their way of saying *the same as*) is followed once. `image::svg` draws them with Direct2D, which knows the part of SVG that icons are
 made of. `State::icon` then gives the drawing where it would give the icon of the app.
 
+## Turning off
+
+Hibernate stands with Lock, Sleep and the others where Windows allows it (`session::can_hibernate`, asked once at the start): in the
+menu of the power button, in search and on the page of the palette.
+
 ## Trying things
 
 - `smooth --try` starts beside the taskbar and takes no keys.

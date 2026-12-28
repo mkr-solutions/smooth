@@ -715,3 +715,4 @@ Convert money = 통화 환산
 Asks the European Central Bank for the rates of the day = 유럽중앙은행에 당일 환율을 요청합니다
 Short names = 짧은 이름
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = “10 km in miles”는 환산합니다. 스페이스는 화살표로 고른 파일을 보여 줍니다. 명령 팔레트에서 Ctrl + K를 누르면 결과에 나만의 짧은 이름을 붙입니다.
+Hibernate = 최대 절전 모드

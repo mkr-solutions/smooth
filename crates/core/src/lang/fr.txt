@@ -715,3 +715,4 @@ Convert money = Convertir les devises
 Asks the European Central Bank for the rates of the day = Demande les taux du jour à la Banque centrale européenne
 Short names = Noms courts
 “10 km in miles” converts. Space shows a file chosen with the arrows. Ctrl + K in the command palette gives a result a short name of your own. = « 10 km in miles » convertit. Espace montre un fichier choisi avec les flèches. Ctrl + K dans la palette de commandes donne à un résultat un nom court à vous.
+Hibernate = Mettre en veille prolongée
