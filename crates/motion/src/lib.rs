@@ -189,6 +189,11 @@ impl Motion {
     pub fn content_out(&self) -> Duration {
         self.time(80.0)
     }
+    /// What a panel showed goes with the glass that closes around it, not before it: an empty panel that shrinks
+    /// looks like something that broke.
+    pub fn content_away(&self) -> Duration {
+        self.time(190.0)
+    }
     pub fn popover(&self) -> Duration {
         self.time(140.0)
     }
@@ -289,6 +294,18 @@ mod tests {
         a.go(mid, 20.0, Some(Spring::new(19.0, 1.0)));
         let (x2, v2) = a.at(mid);
         assert!((x - x2).abs() < 1e-3 && (v - v2).abs() < 1e-2 && v > 0.0);
+    }
+
+    #[test]
+    fn what_a_panel_showed_leaves_with_the_glass_and_not_before() {
+        let m = Motion::default();
+        // The glass is most of the way back when the last of it is gone, and not a blink after it began.
+        let back = m.retreat().unwrap();
+        let t = m.content_away().as_secs_f32();
+        let gone = 1.0 - back.sample(1.0, 0.0, 0.0, t).0;
+        assert!((0.8..0.95).contains(&gone), "{gone}");
+        assert!(m.content_away() > m.content_out() * 2);
+        assert!(Motion { reduced: true, ..m }.content_away().is_zero());
     }
 
     #[test]

@@ -249,7 +249,9 @@ is light whatever the theme. *Keep space for the island* keeps maximised windows
 beside it, and at the other end `Island::Front` names the app in front; a click on it is that app's menu. They lie on one strip of
 glass from side to side (`Overlay::lay_ledge`, `State::ledge`), which belongs to the screen and not to any of them, and have no glass
 of their own while they are no taller than it (`State::on_ledge`, `Glass::bare`): text on a bar, not pills. One that grows gets its
-glass back. The pill in the middle stays an island on that bar, black if it is to be; the strip and what lies on it are glass like
+glass back, and keeps it on the way back until it is small again (`Glass::keep`): taken away the moment the panel closes, the panel
+would be gone in one frame where it came in three hundred milliseconds. What it showed goes with the glass that closes around it,
+evenly and for as long as that takes (`Motion::content_away`, `fade_even`), and not before it. The pill in the middle stays an island on that bar, black if it is to be; the strip and what lies on it are glass like
 the bar at the bottom (`State::black`). They grow down from where they are, and stay while the row at the bottom hides (`Side::Top`).
 What would touch the pill stays away rather than push it. Up there they are in the way of every title bar, so this always keeps the strip.
 

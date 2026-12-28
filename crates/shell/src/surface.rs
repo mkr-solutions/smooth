@@ -3,7 +3,7 @@
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
-use smooth_compose::glass::{fade, go, scale, zoom};
+use smooth_compose::glass::{fade, fade_even, go, scale, zoom};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -760,7 +760,12 @@ impl Page {
         }
     }
 
-    fn leave(&self, time: Duration) -> Result<()> {
+    /// `even`: all the way through `time`, for a page that goes with its glass.
+    fn leave(&self, time: Duration, even: bool) -> Result<()> {
+        if even {
+            fade_even(&self.root, 0.0, time)?;
+            return fade_even(&self.above, 0.0, time);
+        }
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         fade(&self.above, None, 0.0, time, Duration::ZERO)
     }
@@ -833,6 +838,8 @@ impl Surface {
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
             change = views::Change::Page;
         }
+        // A panel that closes: what it showed goes with the glass.
+        let shuts = other && !matches!(self.what, What::Island(_)) && matches!(what, What::Island(_));
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
@@ -855,7 +862,7 @@ impl Surface {
                 next.ring = Some(f);
             }
             next.paint(cx, &self.glass, what, r, false)?;
-            let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
+            let (out, into) = (if shuts { cx.motion.content_away() } else { cx.motion.content_out() }, cx.motion.content_in());
             if !into.is_zero() {
                 let (ax, ay) = self.glass.anchor();
                 for v in [&next.root, &next.above] {
@@ -864,9 +871,16 @@ impl Surface {
                     v.SetCenterPoint(Vector3 { X: next.size.w * ax, Y: next.size.h * ay, Z: 0.0 })?;
                     zoom(v, Some(0.95), 1.0, into * 3)?;
                 }
+                if shuts {
+                    // And it closes with it.
+                    for v in [&self.page.root, &self.page.above] {
+                        v.SetCenterPoint(Vector3 { X: self.page.size.w * ax, Y: self.page.size.h * ay, Z: 0.0 })?;
+                        zoom(v, None, 0.95, out)?;
+                    }
+                }
             }
             let was = std::mem::replace(&mut self.page, next);
-            was.leave(out)?;
+            was.leave(out, shuts)?;
             self.old.push((was, Instant::now() + out));
         } else if sized || other || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
@@ -920,6 +934,36 @@ mod tests {
     fn the_frame_jumps_where_windows_are_pictured() {
         assert!(glides(0), "in a list of our own drawing it glides");
         assert!(!glides(1) && !glides(12));
+    }
+    #[test]
+    fn a_closing_panel_keeps_its_glass_until_it_is_small() {
+        use windows::Win32::System::WinRT::*;
+        // The compositor wants one on its thread.
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let gfx = Gfx::new().unwrap();
+        let g = Glass::new(&gfx, (800.0, 600.0)).unwrap();
+        let now = Instant::now();
+        let then = now + Duration::from_millis(300);
+        // It closes into something that lies on the bar at the top and has no glass of its own.
+        g.keep(then);
+        g.bare(true).unwrap();
+        g.flat(true).unwrap();
+        assert!(!g.is_bare(), "it is still seen while it shrinks");
+        assert_eq!(g.tick(now + Duration::from_millis(100)).unwrap(), Some(then), "and asks to be looked at again");
+        assert!(!g.is_bare());
+        assert_eq!(g.tick(then).unwrap(), None);
+        assert!(g.is_bare(), "once it is small it is what was asked for");
+        // Opened again before that: it never loses its glass.
+        g.bare(false).unwrap();
+        g.keep(then);
+        g.bare(true).unwrap();
+        g.bare(false).unwrap();
+        g.tick(then).unwrap();
+        assert!(!g.is_bare());
+        // Without a look to keep it is at once what it is told to be.
+        g.bare(true).unwrap();
+        assert!(g.is_bare());
     }
     #[test]
     fn strips_meet_without_sharing_a_pixel() {

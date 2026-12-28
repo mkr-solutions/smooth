@@ -116,6 +116,9 @@ pub struct Glass {
     docked: Cell<f32>,
     bare: Cell<bool>,
     flat: Cell<bool>,
+    /// Until when it keeps its look, and what was asked of it since: bare, flat, `top` and `ear`.
+    kept: Cell<Option<Instant>>,
+    asked: Cell<Asked>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
     pressed: Cell<bool>,
@@ -124,6 +127,8 @@ pub struct Glass {
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
 }
+
+type Asked = (Option<bool>, Option<bool>, Option<(f32, f32)>);
 
 #[derive(Clone, Copy)]
 struct Skin {
@@ -217,6 +222,8 @@ impl Glass {
             docked: Cell::new(0.0),
             bare: Cell::new(false),
             flat: Cell::new(false),
+            kept: Cell::new(None),
+            asked: Cell::new(Asked::default()),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
             pressed: Cell::new(false),
@@ -381,6 +388,11 @@ impl Glass {
     /// sight that way, and it looks like a part of the edge. What is on it stays where it was.
     /// Two small pieces, `ear` pixels each, round it off towards the edge on both sides, so that it comes out of it.
     pub fn dock(&self, top: f32, ear: f32) -> Result<()> {
+        // Its ears go when its look does. Leaving the edge or coming to it cannot wait: the shape depends on it.
+        if self.kept.get().is_some() && (self.docked.get() > 0.0) == (top > 0.0) {
+            self.ask(|a| a.2 = Some((top, ear)));
+            return Ok(());
+        }
         let was = self.docked.replace(top);
         if was != top {
             self.props.InsertScalar(h!("top"), top)?;
@@ -426,6 +438,10 @@ impl Glass {
     }
     /// For what lies on other glass and has none of its own to show: only what is on it is seen.
     pub fn bare(&self, on: bool) -> Result<()> {
+        if self.kept.get().is_some() {
+            self.ask(|a| a.0 = Some(on));
+            return Ok(());
+        }
         if self.bare.replace(on) == on {
             return Ok(());
         }
@@ -437,10 +453,42 @@ impl Glass {
     }
     /// For what is a part of the screen and does not lie on it: it casts no shadow.
     pub fn flat(&self, on: bool) -> Result<()> {
+        if self.kept.get().is_some() {
+            self.ask(|a| a.1 = Some(on));
+            return Ok(());
+        }
         if self.flat.replace(on) == on {
             return Ok(());
         }
         self.shadow.SetIsVisible(!on && !self.bare.get())
+    }
+    /// Keep the look it has until `until`. A panel that shrinks back into something without glass of its own is
+    /// seen all the way that way, and not gone the moment it is closed. What is asked of its look before then is
+    /// done then; `tick` does it.
+    pub fn keep(&self, until: Instant) {
+        self.kept.set(Some(until));
+    }
+    fn ask(&self, f: impl FnOnce(&mut Asked)) {
+        let mut a = self.asked.get();
+        f(&mut a);
+        self.asked.set(a);
+    }
+    fn release(&self) -> Result<()> {
+        self.kept.set(None);
+        let (bare, flat, dock) = self.asked.take();
+        if let Some((top, ear)) = dock {
+            self.dock(top, ear)?;
+        }
+        if let Some(on) = flat {
+            self.flat(on)?;
+        }
+        match bare {
+            Some(on) => self.bare(on),
+            None => Ok(()),
+        }
+    }
+    pub fn is_bare(&self) -> bool {
+        self.bare.get()
     }
     /// How far it runs past its upper edge.
     pub fn docked(&self) -> f32 {
@@ -556,12 +604,17 @@ impl Glass {
     pub fn leaving(&self) -> bool {
         self.fade_until.get().is_some()
     }
-    /// Finish a `pop_out`. Returns when to call again.
+    /// Finish a `pop_out`, and give up a look that was kept. Returns when to call again.
     pub fn tick(&self, now: Instant) -> Result<Option<Instant>> {
-        match self.fade_until.get() {
-            Some(t) if now >= t => self.hide().map(|_| None),
-            other => Ok(other),
-        }
+        let kept = match self.kept.get() {
+            Some(t) if now >= t => self.release().map(|_| None)?,
+            other => other,
+        };
+        let fade = match self.fade_until.get() {
+            Some(t) if now >= t => self.hide().map(|_| None)?,
+            other => other,
+        };
+        Ok(kept.into_iter().chain(fade).min())
     }
 }
 
@@ -603,6 +656,20 @@ pub fn fade(v: &impl Interface, from: Option<f32>, to: f32, time: Duration, dela
         a.SetDelayTime(span(delay))?;
         a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
     }
+    v.StartAnimation(h!("Opacity"), &a)
+}
+
+/// A fade that takes all of its time. `fade` is nearly done after a fifth of it, which is right for what gives way
+/// to something else, and wrong for what leaves together with something that moves.
+pub fn fade_even(v: &impl Interface, to: f32, time: Duration) -> Result<()> {
+    let v: Visual = v.cast()?;
+    if time.is_zero() {
+        return fade(&v, None, to, time, Duration::ZERO);
+    }
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    a.InsertKeyFrameWithEasingFunction(1.0, to, &c.CreateLinearEasingFunction()?)?;
+    a.SetDuration(span(time))?;
     v.StartAnimation(h!("Opacity"), &a)
 }
 

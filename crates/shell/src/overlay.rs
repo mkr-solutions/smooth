@@ -482,11 +482,21 @@ impl Overlay {
                     };
                     let at = hold(st.edge_of(*i));
                     s.glass.set_anchor(at.0, at.1)?;
+                    // A panel that closes is seen going back, as it was seen coming. What lies on the bar at the top
+                    // has no glass of its own, and the panel would be gone at once: it keeps its glass until it is small.
+                    let shuts = spring.is_some() && !matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
+                    if shuts {
+                        s.update(&cx, &what, *r, dirty, spring)?;
+                        let now = Instant::now();
+                        s.glass.keep(now + s.glass.left(now));
+                    }
                     let lies = lies(*i, &what, r);
                     s.dock(&cx, dock(*i, lies).0, dock(*i, lies).1)?;
                     s.glass.bare(lies)?;
                     s.glass.flat(ledge && matches!(what, What::Island(_)) && st.in_ledge(*i, r.h))?;
-                    s.update(&cx, &what, *r, dirty, spring)?;
+                    if !shuts {
+                        s.update(&cx, &what, *r, dirty, spring)?;
+                    }
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
                         // Panels lie above the other islands.
