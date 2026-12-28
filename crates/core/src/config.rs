@@ -703,6 +703,8 @@ pub struct Folder {
     pub path: String,
     /// What came last is first, instead of an order by name.
     pub newest: bool,
+    /// Only what came or was changed today is shown: the rest is in Explorer.
+    pub today: bool,
 }
 
 impl Bar {
@@ -1438,7 +1440,7 @@ mod tests {
     }
     #[test]
     fn folders_stand_next_to_the_apps() {
-        let folder = |p: &str| Folder { path: p.into(), newest: p.ends_with("Downloads") };
+        let folder = |p: &str| Folder { path: p.into(), newest: p.ends_with("Downloads"), today: false };
         let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\", \"ai\"]");
         assert!(c.bar.folders.is_empty() && !c.bar.order.contains(&Island::Folders));
         for p in ["C:\\Downloads", "D:\\Work", "c:\\downloads\\"] {

@@ -309,7 +309,7 @@ mod tests {
         st.cfg.bar.order.push(Island::Folders);
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);
         for (n, p) in ["C:\\a", "C:\\b"].into_iter().enumerate() {
-            st.cfg.bar.add_folder(smooth_core::config::Folder { path: p.into(), newest: false });
+            st.cfg.bar.add_folder(smooth_core::config::Folder { path: p.into(), ..Default::default() });
             let v = islands(&st, &sh, &mut ctx, None);
             assert_eq!(v.last().map(|(i, r)| (*i, r.w)), Some((Island::Folders, 10.0 + (n + 1) as f32 * bar::SLOT)));
         }

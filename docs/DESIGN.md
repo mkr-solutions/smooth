@@ -380,7 +380,8 @@ no longer open is thrown away. Nobody watches a folder: what arrives while it is
 
 `core/folder.rs` decides the order, the names and where the way back ends. At most 240 entries are shown, chosen after sorting, and pictures
 are loaded only for those in sight. A file whose content is still in the cloud gets the icon of its kind, since looking into it would download it.
-What is dragged out is copied, never moved.
+What is dragged out is copied, never moved. A folder can be asked to show only what is of today (`Folder::today`, `folder::since`):
+from midnight on the clock here, for the folder itself and not for those within it, which are of today as a whole.
 
 A folder is moved within its island like an app. Dragged out of it, it brings the whole island along. Files dropped on the apps or folders
 are pinned if all of them are folders; everything else goes to the stash as before.

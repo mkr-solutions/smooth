@@ -36,10 +36,12 @@ pub struct Listing {
     pub failed: bool,
 }
 impl Listing {
-    /// `found`: everything in there, or nothing if it could not be read.
-    pub fn new(path: &str, found: Option<Vec<Entry>>, newest: bool) -> Listing {
+    /// `found`: everything in there, or nothing if it could not be read. `since`: only what came or was changed from
+    /// then on is wanted.
+    pub fn new(path: &str, found: Option<Vec<Entry>>, newest: bool, since: Option<i64>) -> Listing {
         let failed = found.is_none();
         let mut entries = found.unwrap_or_default();
+        entries.retain(|e| since.is_none_or(|s| e.changed >= s));
         let total = entries.len();
         let by_name = |a: &Entry, b: &Entry| natural(a.label(), b.label());
         if newest {
@@ -50,6 +52,13 @@ impl Listing {
         entries.truncate(MOST);
         Listing { path: path.into(), entries, total, failed }
     }
+}
+
+/// From when on something is of today, if only that is wanted of this folder. What is in the folders within it is
+/// shown as it is: one of them is of today as a whole. `now`: the moment, `local`: the same on the clock here.
+pub fn since(path: &str, bar: &[Folder], now: i64, local: i64) -> Option<i64> {
+    root(path, bar).filter(|f| f.today && same(&f.path, path))?;
+    Some(now - local.rem_euclid(86400))
 }
 
 /// The order of names in Explorer: capitals do not matter, and `2` comes before `10`.
@@ -120,22 +129,35 @@ mod tests {
         l.entries.iter().map(Entry::label).collect()
     }
     fn bar(paths: &[&str]) -> Vec<Folder> {
-        paths.iter().map(|p| Folder { path: p.to_string(), newest: false }).collect()
+        paths.iter().map(|p| Folder { path: p.to_string(), ..Default::default() }).collect()
     }
 
     #[test]
     fn by_name_or_the_newest_first() {
         let all = vec![entry("b10.txt", false, 3), entry("Zoo", true, 1), entry("B2.txt", false, 9), entry("Paint.lnk", false, 5), entry("app", true, 7)];
-        assert_eq!(names(&Listing::new("C:\\x", Some(all.clone()), false)), ["app", "Zoo", "B2.txt", "b10.txt", "Paint"]);
-        assert_eq!(names(&Listing::new("C:\\x", Some(all), true)), ["B2.txt", "app", "Paint", "b10.txt", "Zoo"]);
+        assert_eq!(names(&Listing::new("C:\\x", Some(all.clone()), false, None)), ["app", "Zoo", "B2.txt", "b10.txt", "Paint"]);
+        assert_eq!(names(&Listing::new("C:\\x", Some(all), true, None)), ["B2.txt", "app", "Paint", "b10.txt", "Zoo"]);
+    }
+    #[test]
+    fn only_what_is_of_today_if_that_is_wanted() {
+        let all = vec![entry("old.txt", false, 99), entry("new.txt", false, 100), entry("Zoo", true, 150), entry("past", true, 1)];
+        let l = Listing::new("C:\\x", Some(all), true, Some(100));
+        assert_eq!((names(&l), l.total), (vec!["Zoo", "new.txt"], 2));
+        // Midnight here, not where the clock of the world is: three hours ahead, half past one at night.
+        let mut folders = bar(&["C:\\x", "C:\\y"]);
+        folders[0].today = true;
+        let (now, local) = (10 * 86400 + 22 * 3600 + 1800, 11 * 86400 + 3600 + 1800);
+        assert_eq!(since("C:\\x\\", &folders, now, local), Some(now - 5400));
+        // Not for a folder within it, and not for one that shows everything.
+        assert_eq!((since("C:\\x\\in", &folders, now, local), since("C:\\y", &folders, now, local)), (None, None));
     }
     #[test]
     fn a_long_list_is_cut_after_it_was_sorted() {
         let all: Vec<_> = (0..1000).map(|n| entry(&format!("{n}"), false, n)).collect();
-        let l = Listing::new("C:\\x", Some(all), true);
+        let l = Listing::new("C:\\x", Some(all), true, None);
         assert_eq!((l.entries.len(), l.total, l.entries[0].changed), (MOST, 1000, 999));
-        let gone = Listing::new("C:\\x", None, true);
-        assert!(gone.failed && gone.entries.is_empty() && !Listing::new("C:\\x", Some(vec![]), true).failed);
+        let gone = Listing::new("C:\\x", None, true, None);
+        assert!(gone.failed && gone.entries.is_empty() && !Listing::new("C:\\x", Some(vec![]), true, None).failed);
     }
     #[test]
     fn names_are_ordered_as_people_count() {

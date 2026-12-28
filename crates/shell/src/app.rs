@@ -2182,8 +2182,10 @@ impl App {
         }
     }
     fn look_into(&mut self, path: &str) {
-        let newest = smooth_core::folder::root(path, &self.st.cfg.bar.folders).is_some_and(|f| f.newest);
-        jobs::list(&self.link, path.into(), newest);
+        let folders = &self.st.cfg.bar.folders;
+        let newest = smooth_core::folder::root(path, folders).is_some_and(|f| f.newest);
+        let since = smooth_core::folder::since(path, folders, smooth_platform::util::now(), smooth_platform::util::local_now());
+        jobs::list(&self.link, path.into(), newest, since);
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     /// Something else is wanted now. What is open closes, except for the settings.

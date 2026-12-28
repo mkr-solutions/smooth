@@ -364,18 +364,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
-        "stack" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "stack-waiting" | "stack-shots" | "menu-bin" => {
+        "stack" | "stack-today" | "stack-inside" | "stack-empty" | "stack-gone" | "stack-bar" | "stack-menu" | "stack-bin" | "stack-waiting" | "stack-shots" | "menu-bin" => {
             let root = r"C:\Windows".to_string();
             for (path, newest) in [(root.clone(), true), (r"C:\Users\Public\Pictures".into(), false)] {
-                st.cfg.bar.add_folder(smooth_core::config::Folder { path, newest });
+                st.cfg.bar.add_folder(smooth_core::config::Folder { path, newest, today: name == "stack-today" });
             }
             let path = if name == "stack-inside" { format!(r"{root}\Web\Screen") } else { root.clone() };
             let found = match name {
-                "stack-empty" => Some(vec![]),
+                "stack-empty" | "stack-today" => Some(vec![]),
                 "stack-gone" => None,
                 _ => os::files::list(&path),
             };
-            st.folder = smooth_core::folder::Listing::new(&path, found, false);
+            st.folder = smooth_core::folder::Listing::new(&path, found, false, None);
             match name {
                 "stack-bar" | "stack-bin" | "stack-waiting" | "stack-shots" | "menu-bin" => {
                     if name == "stack-waiting" || name == "stack-shots" {

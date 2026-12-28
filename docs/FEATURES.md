@@ -54,6 +54,7 @@ closed, and still remember their page for ten minutes.
 | Folders of apps | Hold one app over another for a moment and let go: the two become one icon that opens to show what is in it. Drag an app out to take it out again. | on the bar itself |
 | Folders of files | A folder stands next to the apps. A click opens what is in it, and anything can be dragged out into another program. | *Bar → Folders*, or drop a folder on the apps |
 | Downloads | The Downloads folder, newest first. | *Bar → Folders* |
+| Only from today | A folder on the bar shows only what came or was changed today; the rest is a click away in Explorer. Folders inside it show everything. | right-click the folder on the bar → *Only from today* |
 | Recycle Bin | Drop files on it to throw them away; right-click to empty it (Windows asks first). | *Bar → Folders → Recycle Bin* |
 | Minimised windows | They wait next to the folders, by name or as small pictures with the icon of their app in front. A click brings one back. | *Bar → Apps → Minimised windows* |
 | Keep the last apps | Three apps that were closed stay at the end of the bar until others take their place. | *Bar → Apps → Keep the last apps* |

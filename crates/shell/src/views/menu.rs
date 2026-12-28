@@ -133,9 +133,12 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             };
             let newest = st.cfg.bar.folders.iter().any(|f| f.path == *path && f.newest);
             let turn = set(|b, p| b.folders.iter_mut().filter(|f| f.path == p).for_each(|f| f.newest ^= true));
+            let today = st.cfg.bar.folders.iter().any(|f| f.path == *path && f.today);
+            let only = set(|b, p| b.folders.iter_mut().filter(|f| f.path == p).for_each(|f| f.today ^= true));
             vec![
                 i(g::FOLDER, tr("Open in Explorer"), Act::Url(path.clone())),
                 i(if newest { g::CHECK } else { NONE }, tr("Newest first"), turn),
+                i(if today { g::CHECK } else { NONE }, tr("Only from today"), only),
                 None,
                 if st.cfg.bar.icons.contains_key(path) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(path.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(path.clone())) },
                 i(g::UNPIN, tr("Unpin from the bar"), set(|b, p| b.remove_folder(p))),

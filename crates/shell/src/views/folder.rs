@@ -55,7 +55,9 @@ pub fn draw(ui: &mut Ui, path: &str) {
         return ui.empty(a, g::FOLDER, tr("This folder cannot be opened"), tr("It may have been moved, or its disk is not here"));
     }
     if l.entries.is_empty() {
-        return ui.empty(a, g::FOLDER, tr("This folder is empty"), "");
+        // Nothing of today is not nothing at all.
+        let today = folder::root(path, &st.cfg.bar.folders).is_some_and(|f| f.today && folder::same(&f.path, path));
+        return ui.empty(a, g::FOLDER, if today { tr("Nothing from today") } else { tr("This folder is empty") }, if today { tr("The rest is in Explorer") } else { "" });
     }
     if let Some(total) = more(st, path) {
         let foot = a.cut_bottom(FOOT);
@@ -106,11 +108,11 @@ mod tests {
     fn the_panel_is_as_tall_as_what_is_in_it() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
-        st.cfg.bar.add_folder(Folder { path: "C:\\x".into(), newest: false });
+        st.cfg.bar.add_folder(Folder { path: "C:\\x".into(), ..Default::default() });
         let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
         let mut of = |n: usize| {
             let all = (0..n).map(|i| Entry { name: format!("{i}"), path: format!("C:\\x\\{i}"), ..Default::default() }).collect();
-            st.folder = Listing::new("C:\\x", Some(all), false);
+            st.folder = Listing::new("C:\\x", Some(all), false, None);
             (size(&st, ctx, "C:\\x").1, size(&st, ctx, "C:\\other").1)
         };
         let (none, unread) = of(0);

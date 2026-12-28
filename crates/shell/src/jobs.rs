@@ -667,14 +667,14 @@ pub fn choose_icon(link: &Link, id: String) {
 }
 
 /// What is in a folder. Its disk may be asleep, or at the other end of a network.
-pub fn list(link: &Link, path: String, newest: bool) {
+pub fn list(link: &Link, path: String, newest: bool, since: Option<i64>) {
     let link = link.clone();
-    thread("folder", move || link.send(Msg::Listed(Listing::new(&path, os::files::list(&path), newest))));
+    thread("folder", move || link.send(Msg::Listed(Listing::new(&path, os::files::list(&path), newest, since))));
 }
 /// What was downloaded last is what one is looking for there.
 fn for_the_bar(path: String) -> Folder {
     let newest = os::files::downloads().is_some_and(|d| folder::same(&d, &path));
-    Folder { path, newest }
+    Folder { path, newest, today: false }
 }
 /// What is asked of the Recycle Bin.
 pub enum Bin {
@@ -698,7 +698,7 @@ pub fn bin(link: &Link, what: Bin) {
             }
             Bin::Downloads => {
                 if let Some(path) = os::files::downloads() {
-                    link.send(Msg::Folders(vec![Folder { path, newest: true }]));
+                    link.send(Msg::Folders(vec![Folder { path, newest: true, today: false }]));
                 }
                 return;
             }
@@ -744,7 +744,7 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(10)).unwrap()
         };
         for app in [None, Some("notepad")] {
-            assert!(matches!(drop(vec![dir.clone()], app), Msg::Folders(v) if v == [Folder { path: dir.clone(), newest: false }]));
+            assert!(matches!(drop(vec![dir.clone()], app), Msg::Folders(v) if v == [Folder { path: dir.clone(), ..Default::default() }]));
         }
         for files in [vec![file.clone()], vec![dir, file]] {
             assert!(matches!(drop(files.clone(), None), Msg::Dropped(v) if v == files));
