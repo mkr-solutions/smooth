@@ -261,6 +261,17 @@ impl Stash {
         self.items.retain(|i| !i.passing());
         self.items.len() < n
     }
+    /// Let go of what was copied before `then`. Pinned things survive. Returns image files that fell out, or nothing
+    /// at all when nothing was that old.
+    pub fn forget_before(&mut self, then: i64) -> Option<Vec<String>> {
+        let old = |i: &StashItem| !i.pinned && i.at < then;
+        if !self.items.iter().any(old) {
+            return None;
+        }
+        let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(old);
+        self.items = keep;
+        Some(images(&gone))
+    }
     /// Pinned things survive.
     pub fn clear(&mut self) -> Vec<String> {
         let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
@@ -334,6 +345,20 @@ mod tests {
         assert_eq!(text.matches("dropped").count(), 1);
         let back: Vec<StashItem> = serde_json::from_str(&text.replace(",\"dropped\":true", "")).unwrap();
         assert!(back.iter().all(|i| !i.dropped));
+    }
+    #[test]
+    fn what_was_copied_long_ago_is_let_go_of() {
+        let mut s = Stash::default();
+        for at in [10, 20, 30] {
+            s.push(text(&format!("{at}")), at, None);
+        }
+        s.items[2].pinned = true;
+        // Nothing is that old: nothing changes, and nothing needs to be written down.
+        assert!(s.forget_before(5).is_none() && s.items.len() == 3);
+        // What is pinned stays, however old, and so does what is new enough.
+        assert!(s.forget_before(30).is_some());
+        assert_eq!(s.items.iter().map(|i| i.at).collect::<Vec<_>>(), [30, 10]);
+        assert!(s.forget_before(30).is_none());
     }
     #[test]
     fn moves_up_and_forgets() {

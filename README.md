@@ -254,7 +254,8 @@ else talks to the network only once you switch it on:
 
 What you open from the search is counted in a file on your computer, so that it comes first the next time; switch that off and the
 file is emptied. Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
-pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
+pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, told to
+forget what is older than an hour, a day, a week or a month (*Settings → Privacy → Forget what I copied*), and
 leaves out what password managers mark as private. AI plan limits come from files T3 Code, the Claude app and Codex keep on
 your computer and from the status line of Claude Code, which you can connect and disconnect in the settings; Smooth never
 signs in anywhere for them. The pictures of people in notifications come from the list of notifications Windows keeps, which

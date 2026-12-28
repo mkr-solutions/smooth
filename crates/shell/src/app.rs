@@ -433,6 +433,7 @@ impl App {
             quit: false,
         };
         a.tidy();
+        a.forget_old_clips();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
@@ -2703,6 +2704,9 @@ impl App {
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
             }
+        }
+        if was.feeds.forget_hours != now.feeds.forget_hours {
+            self.forget_old_clips();
         }
         if taken(&was) != taken(&now) {
             self.take_over();

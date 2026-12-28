@@ -901,6 +901,14 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// After so many hours what was copied is forgotten. 0: only when there is no room left for it.
+    pub forget_hours: u32,
+}
+impl Feeds {
+    /// The moment before which what was copied is too old to be kept, in seconds like `now`. None: nothing is.
+    pub fn forget_before(&self, now: i64) -> Option<i64> {
+        (self.forget_hours > 0).then(|| now - i64::from(self.forget_hours) * 3600)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1033,7 +1041,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, forget_hours: 0 }
     }
 }
 
@@ -1182,6 +1190,17 @@ mod tests {
         shift(&mut v, &7, 0);
         assert_eq!(v, [2, 4, 3, 1]);
     }
+    #[test]
+    fn what_was_copied_is_forgotten_after_the_hours_that_were_chosen() {
+        let mut f = Feeds::default();
+        assert_eq!(f.forget_before(100_000), None);
+        f.forget_hours = 24;
+        assert_eq!(f.forget_before(100_000), Some(100_000 - 86_400));
+        // Settings written before there was such a thing forget nothing.
+        let old: Config = toml::from_str("[feeds]\nclipboard = true").unwrap();
+        assert_eq!(old.feeds.forget_hours, 0);
+    }
+
     #[test]
     fn a_dragged_row_takes_the_place_of_the_one_it_is_dropped_on() {
         let mut c = Config::default();

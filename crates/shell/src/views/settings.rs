@@ -806,6 +806,11 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.note(tr("Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            if cfg.feeds.clipboard {
+                let times = [(tr("Never").to_string(), 0), (plural(1, "hour", "hours"), 1), (plural(1, "day", "days"), 24), (plural(7, "day", "days"), 168), (plural(30, "day", "days"), 720)];
+                let items: Vec<_> = times.into_iter().map(|(name, h)| (name, cfg.feeds.forget_hours == h, Act::Set(Rc::new(move |c: &mut Config| c.feeds.forget_hours = h)))).collect();
+                l.choose(tr("Forget what I copied"), tr("Pinned ones stay"), &items);
+            }
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.note(tr("A set of icons, if you choose one, is fetched from GitHub, icon by icon."));

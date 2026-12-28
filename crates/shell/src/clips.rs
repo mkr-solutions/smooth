@@ -101,6 +101,15 @@ impl App {
     fn keep_as(&mut self, k: StashKind, p: Option<Picture>) {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);
+        self.forget_old_clips();
+    }
+    /// What was copied longer ago than the user wants it kept is let go of. No clock runs for that: it is looked at
+    /// when something is copied, when the list opens, at the start and when another time is chosen.
+    pub fn forget_old_clips(&mut self) {
+        let Some(then) = self.st.cfg.feeds.forget_before(util::now()) else { return };
+        if let Some(gone) = self.st.stash.forget_before(then) {
+            self.forget_pictures(gone);
+        }
     }
     /// The list has changed, and these pictures are no longer in it.
     pub fn forget_pictures(&mut self, gone: Vec<String>) {
@@ -153,6 +162,7 @@ impl App {
         self.dirty |= topic::LISTS;
     }
     pub fn open_clips(&mut self) {
+        self.forget_old_clips();
         self.st.drafts.insert(Field::Clips, TextBox::default());
         self.st.now = util::local_now();
         self.sort_clips(Sort::All);

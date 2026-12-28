@@ -108,6 +108,7 @@ the one at the bottom: *Arrangement → In the bar at the top*.
 | Only the pinned apps | With *Show all apps* off, Start shows the pinned apps alone, in a panel no larger than they need. Search still finds everything. | *Start and search → Show all apps* |
 | Start in the middle | Start that fills the screen stands in the middle of it, however many apps it shows and wherever its button is on the bar. | — |
 | Arrange the pinned apps | Drag a pinned app onto another one: it takes that place and the ones between move up by one. Works in the small Start and in the one that fills the screen. | in Start itself |
+| Forget what I copied | The list on Win+V lets go of what was copied more than an hour, a day, a week or a month ago. Pinned ones stay. *Never* keeps the last 150 texts and files and 60 pictures, as before. | *Privacy → Forget what I copied* |
 | Search learns | What is opened often comes first. The list stays on this computer. | *Start and search → What I open often comes first* |
 | Converting | `10 km in miles`, `72 f`, `5 fl oz in ml`. With *Convert money* on, `$20 in eur` too. | type it; *Start and search → Convert money* |
 | A look at a file | Choose a file with the arrows and Space shows it large without opening it. | Space on a result |
