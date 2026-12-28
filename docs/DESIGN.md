@@ -576,6 +576,14 @@ is asked once. A name is checked to be a plain file name before it becomes part 
 (their way of saying *the same as*) is followed once. `image::svg` draws them with Direct2D, which knows the part of SVG that icons are
 made of. `State::icon` then gives the drawing where it would give the icon of the app.
 
+## The words of a song
+
+*Home panel → Words of the song* (`home.lyrics`, off) shows the line that is being sung where the artist stands, for as long as it
+lasts. `core/lyrics.rs` reads the lines with their times, picks the recording that is as long as what plays (another recording has
+other times) and finds the line of a moment. The words are asked for once per song, when its length is known (`App::ask_for_words`,
+`jobs::lyrics`), from lrclib.net by title and artist; a copy that keeps its hands off (`SMOOTH_TEST`) asks nobody. Nothing is kept
+on disk. The second that moves the playhead while the panel is open moves the line.
+
 ## Turning off
 
 Hibernate stands with Lock, Sleep and the others where Windows allows it (`session::can_hibernate`, asked once at the start): in the

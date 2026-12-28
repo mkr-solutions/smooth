@@ -617,6 +617,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// The words of a song and what the song is called. Without lines while they are on their way or nobody has them.
+    pub lyrics: Option<(String, smooth_core::lyrics::Lines)>,
     /// This computer can hibernate, so it is offered next to sleep.
     pub hibernate: bool,
 }
@@ -718,6 +720,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            lyrics: None,
             hibernate: false,
         }
     }
@@ -948,6 +951,12 @@ impl State {
         }
     }
     /// What is playing, unless music is switched off. The track itself is kept, so that switching it on shows it at once.
+    /// The line of the song that is being sung, if its words are here.
+    pub fn sung(&self) -> Option<&str> {
+        let t = self.track.as_ref()?;
+        let (key, lines) = self.lyrics.as_ref()?;
+        (smooth_core::lyrics::key(&t.artist, &t.title).as_ref() == Some(key)).then(|| smooth_core::lyrics::line(lines, t.now())).flatten()
+    }
     pub fn visible_track(&self) -> Option<&os::media::Track> {
         self.track.as_ref().filter(|_| self.cfg.home.media)
     }

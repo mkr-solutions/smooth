@@ -17,6 +17,7 @@ pub mod iconpack;
 pub mod ics;
 pub mod layout;
 pub mod looks;
+pub mod lyrics;
 pub mod palette;
 pub mod quickadd;
 pub mod release;

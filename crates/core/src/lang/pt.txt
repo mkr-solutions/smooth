@@ -721,3 +721,5 @@ Short names = Nomes curtos
 Hibernate = Hibernar
 Camera = Câmara
 Microphone = Microfone
+Words of the song = Letra da música
+The line that is sung, under the title. Asks lrclib.net with the title and the artist = A linha cantada, sob o título. Pergunta ao lrclib.net com o título e o artista

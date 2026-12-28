@@ -717,3 +717,5 @@ Short names = Rövid nevek
 Hibernate = Hibernálás
 Camera = Kamera
 Microphone = Mikrofon
+Words of the song = Dalszöveg
+The line that is sung, under the title. Asks lrclib.net with the title and the artist = Az éppen énekelt sor a cím alatt. Az lrclib.net-et kérdezi a címmel és az előadóval

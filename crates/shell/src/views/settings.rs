@@ -603,6 +603,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
             if cfg.home.media {
                 l.toggle(tr("Music in the pill"), tr("What is playing, next to the clock"), cfg.home.pill_music, |c| c.home.pill_music ^= true);
+                l.toggle(tr("Words of the song"), tr("The line that is sung, under the title. Asks lrclib.net with the title and the artist"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
             }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);

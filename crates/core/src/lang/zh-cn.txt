@@ -720,3 +720,5 @@ Short names = 短名称
 Hibernate = 休眠
 Camera = 摄像头
 Microphone = 麦克风
+Words of the song = 歌词
+The line that is sung, under the title. Asks lrclib.net with the title and the artist = 在标题下显示正在唱的那一行。会用歌名和歌手向 lrclib.net 查询

@@ -807,6 +807,8 @@ pub struct Home {
     pub media: bool,
     /// The pill says what is playing. Without it the player is only in the panel.
     pub pill_music: bool,
+    /// The line that is being sung, under the title. Asks lrclib.net for the words of each song.
+    pub lyrics: bool,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -987,7 +989,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, pill_music: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, pill_music: true, lyrics: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {

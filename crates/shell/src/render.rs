@@ -122,6 +122,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "home" => What::Home,
+        "home-lyrics" => {
+            // A line of a song nobody has written, as the one that is being sung.
+            st.cfg.home.lyrics = true;
+            let key = st.track.as_ref().and_then(|t| smooth_core::lyrics::key(&t.artist, &t.title));
+            st.lyrics = key.map(|k| (k, vec![(0.0, "And the lamps go on along the river".into())]));
+            What::Home
+        }
         "month" => {
             st.month = true;
             st.tab = Tab::Todo;

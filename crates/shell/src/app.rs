@@ -1081,6 +1081,13 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+                self.ask_for_words();
+            }
+            Msg::Lyrics(key, lines) => {
+                if let Some(l) = st.lyrics.as_mut().filter(|l| l.0 == key) {
+                    l.1 = lines;
+                    self.dirty |= topic::MEDIA;
+                }
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -2299,6 +2306,22 @@ impl App {
         }
     }
     /// Tell something small on the pill, for a moment.
+    /// The words of the song that plays are asked for once, when it begins and its length is known.
+    fn ask_for_words(&mut self) {
+        let st = &mut self.st;
+        let song = st.track.as_ref().filter(|t| st.cfg.home.lyrics && st.cfg.home.media && t.duration > 0.0);
+        let Some((key, t)) = song.and_then(|t| Some((smooth_core::lyrics::key(&t.artist, &t.title)?, t))) else {
+            if !st.cfg.home.lyrics {
+                st.lyrics = None;
+            }
+            return;
+        };
+        if st.lyrics.as_ref().is_some_and(|l| l.0 == key) || self.run.hands_off {
+            return;
+        }
+        jobs::lyrics(&self.link, key.clone(), smooth_core::lyrics::url(&t.artist, &t.title), t.duration);
+        st.lyrics = Some((key, vec![]));
+    }
     pub fn hint(&mut self, glyph: char, text: &str, more: &str, warn: bool) {
         if !self.st.cfg.alerts.hints || self.game {
             return;
@@ -2598,6 +2621,10 @@ impl App {
         if now.bar.up != was.bar.up || now.bar.status != was.bar.status || now.bar.status_hidden != was.bar.status_hidden || now.bar.battery_percent != was.bar.battery_percent {
             self.dirty |= topic::ALL;
             self.look_around();
+        }
+        if now.home.lyrics != was.home.lyrics || now.home.media != was.home.media {
+            self.ask_for_words();
+            self.dirty |= topic::MEDIA;
         }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {

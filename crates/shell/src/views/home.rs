@@ -268,7 +268,11 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    // The line that is being sung takes the place of who sings it, for as long as it lasts.
+    match st.sung() {
+        Some(line) => ui.text(line, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 600, tint.mix(c.text, 0.55)),
+        None => ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim),
+    }
     if let Some(act) = open {
         let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
         let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);

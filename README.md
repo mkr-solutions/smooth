@@ -35,7 +35,7 @@ three speeds.
 notification, a volume change, a microphone or camera in use and the program that began to use it, a login code to copy. With *Settings → Home panel → Music in the
 pill* off, the music stays in the panel and the pill keeps to the rest. Click it and it becomes the home panel:
 
-- player with seeking, timer and focus mode;
+- player with seeking and, if you switch it on, the line of the song that is being sung; timer and focus mode;
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
@@ -246,6 +246,7 @@ else talks to the network only once you switch it on:
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
 | A set of icons | the names of the icons asked for, one by one, to the set's repository on GitHub |
+| Words of the song | the title and the artist of each song that plays, to [lrclib.net](https://lrclib.net), a free collection of song texts |
 | Money in search | nothing about you or what you typed: the list of the day's rates is fetched from the [European Central Bank](https://www.ecb.europa.eu), at most twice a day and only when an amount of money is typed |
 
 What you open from the search is counted in a file on your computer, so that it comes first the next time; switch that off and the

@@ -56,6 +56,8 @@ pub enum Msg {
     DeskClick(()),
     /// What money is worth today, if the bank could be asked.
     Rates(Option<smooth_core::convert::Rates>),
+    /// The words of a song, by what it is called. None of them if nobody has them.
+    Lyrics(String, smooth_core::lyrics::Lines),
     /// The files an app opened last.
     FilesOf(String, Vec<(String, String)>),
     /// Files were dropped on an app.
@@ -394,6 +396,14 @@ pub fn rates(link: &Link) {
     thread("rates", move || {
         let page = os::web::get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml").ok();
         link.send(Msg::Rates(page.and_then(|p| smooth_core::convert::Rates::read(&p, os::util::now()))));
+    });
+}
+/// The words of the song that plays, with their times.
+pub fn lyrics(link: &Link, key: String, url: String, seconds: f64) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let lines = os::web::get(&url).ok().and_then(|a| smooth_core::lyrics::choose(&a, seconds)).unwrap_or_default();
+        link.send(Msg::Lyrics(key, lines));
     });
 }
 pub fn files_of(link: &Link, id: String) {
