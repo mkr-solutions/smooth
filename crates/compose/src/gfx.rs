@@ -44,9 +44,20 @@ fn d3d_device() -> Result<ID3D11Device> {
     }
 }
 
+/// The compositor works in the apartment that the threads without one of their own share, and that one goes when
+/// the last thread in it ends. A thread that ended while the compositor was being made took it along now and
+/// then, and the program with it. So it stays for as long as the program runs.
+fn keep_apartment() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| unsafe {
+        let _ = windows::Win32::System::Com::CoIncrementMTAUsage();
+    });
+}
+
 impl Gfx {
     /// The calling thread needs a dispatcher queue.
     pub fn new() -> Result<Rc<Gfx>> {
+        keep_apartment();
         unsafe {
             let compositor = Compositor::new()?;
             let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;

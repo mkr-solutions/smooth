@@ -116,11 +116,14 @@ for screen readers → wait
 A window procedure only writes down what happened. Nothing re-enters the program halfway through a change, which is what makes one
 mutable `App` possible without locks.
 
-Four things learned the hard way:
+Five things learned the hard way:
 
 - wait in `GetMessageW` with a timer, not in `MsgWaitForMultipleObjects`: the compositor sends out changes from inside `GetMessageW`;
 - `GetMessageW` handles *sent* messages without returning, so an event written down there is followed by a posted one;
 - the dispatcher queue controller must live as long as its thread;
+- the compositor works in the apartment that threads without one of their own share, and Windows takes that one down with the last
+  thread in it. A job thread that ended while the compositor was being made ended the program: two tests that met did so one run in
+  twenty. `Gfx::new` keeps the apartment for good (`keep_apartment`);
 - do not touch the compositor in a tick that changes nothing, because every touch makes it draw a frame.
 
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
