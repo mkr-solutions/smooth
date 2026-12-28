@@ -132,8 +132,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "start-wide" => {
+        "start-wide" | "start-wide-pins" => {
             st.cfg.search.launchpad = true;
+            st.cfg.search.all_apps = name == "start-wide";
             What::Start
         }
         "search" => {

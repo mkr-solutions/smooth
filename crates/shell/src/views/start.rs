@@ -38,10 +38,10 @@ fn wide(st: &State) -> bool {
 fn columns(w: f32) -> usize {
     ((w / BIG.0).floor() as usize).max(4)
 }
-/// The pinned ones first, then all the others.
+/// The pinned ones first, then all the others, if they are wanted.
 fn every(st: &State) -> Vec<String> {
     let pins = pinned(st);
-    let rest: Vec<String> = st.apps.iter().map(|a| a.id.clone()).filter(|id| !pins.contains(id)).collect();
+    let rest: Vec<String> = listed(st).iter().map(|a| a.id.clone()).filter(|id| !pins.contains(id)).collect();
     pins.into_iter().chain(rest).collect()
 }
 fn searching(st: &State) -> bool {
@@ -60,7 +60,15 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if wide(st) {
         // From below a pill at the top to above the bar, and not so wide that the eye has to travel.
         let top = if st.docked() { 44.0 } else { 16.0 };
-        return ((ctx.w - 96.0).clamp(640.0, 1560.0).min(ctx.w - 24.0), (ctx.h - crate::layout::STRIP - 20.0 - top).max(420.0));
+        let (w, h) = ((ctx.w - 96.0).clamp(640.0, 1560.0).min(ctx.w - 24.0), (ctx.h - crate::layout::STRIP - 20.0 - top).max(420.0));
+        if !st.cfg.search.all_apps {
+            // The pinned ones alone do not need the screen: as large as they ask for, like a folder that was opened.
+            let n = every(st).len().max(1);
+            let cols = n.clamp(5, columns(w - 2.0 * PAD));
+            let rows = n.div_ceil(cols) as f32;
+            return ((cols as f32 * BIG.0 + 2.0 * PAD).min(w), (PAD + 48.0 + 12.0 + rows * BIG.1 + 8.0 + 10.0 + 40.0 + PAD).min(h));
+        }
+        return (w, h);
     }
     let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
@@ -255,5 +263,28 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_platform::apps::App;
+
+    #[test]
+    fn without_all_apps_the_whole_screen_shows_the_pinned_ones_alone() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.search.launchpad = true;
+        st.cfg.bar.start_pins = Some(vec!["b".into()]);
+        st.apps = ["a", "b", "c"].iter().map(|id| App { id: id.to_string(), name: id.to_string(), ..Default::default() }).collect();
+        assert_eq!(every(&st), ["b", "a", "c"]);
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let all = size(&st, ctx);
+        st.cfg.search.all_apps = false;
+        assert_eq!(every(&st), ["b"]);
+        // And it is no larger than what is in it asks for.
+        let few = size(&st, ctx);
+        assert!(few.0 < all.0 && few.1 < all.1, "{few:?} {all:?}");
     }
 }
