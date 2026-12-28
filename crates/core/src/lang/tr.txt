@@ -721,3 +721,4 @@ Camera = Kamera
 Microphone = Mikrofon
 Words of the song = Şarkı sözleri
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = Söylenen satır, başlığın altında. lrclib.net’e başlık ve sanatçıyla sorar
+Keyboard layout = Klavye düzeni

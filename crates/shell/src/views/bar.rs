@@ -361,6 +361,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             });
                         }
                     }
+                    S::Keyboard => {
+                        if let Some((code, name)) = &st.keyboard {
+                            chunk(f, tr("Keyboard layout"), name.clone(), Act::Keyboard, &mut |f| f.text(code, 12.5, 600, c.text));
+                        }
+                    }
                     S::Clock => {
                         let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
                         chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {

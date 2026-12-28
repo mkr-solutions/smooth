@@ -286,6 +286,17 @@ static TYPED: AtomicU64 = AtomicU64::new(0);
 pub fn set_typed(names: &[String]) {
     TYPED.store(names.iter().filter_map(|n| place(n)).fold(0, |all, i| all | 1 << i), Ordering::Relaxed);
 }
+/// What the bar calls a keyboard: `EN` for `en-US`, and `EN-GB` where another English one is there to tell it from.
+pub fn keyboard_code(name: &str, all: &[String]) -> String {
+    let parts = |n: &str| n.split('-').filter(|p| !p.is_empty()).map(str::to_ascii_uppercase).collect::<Vec<_>>();
+    let mine = parts(name);
+    let Some(language) = mine.first() else { return String::new() };
+    let twice = all.iter().map(|n| parts(n)).any(|p| p.first() == Some(language) && p != mine);
+    match mine.last().filter(|_| twice && mine.len() > 1) {
+        Some(region) => format!("{language}-{region}"),
+        None => language.clone(),
+    }
+}
 /// What the user chose, or the language of the system for `auto` and for what is no longer known.
 pub fn resolve(setting: &str, system: &str) -> &'static str {
     find(setting).or_else(|| find(system)).unwrap_or(&LOCALES[SOURCE]).code
@@ -365,6 +376,19 @@ fn duration_units(s: String) -> String {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn a_keyboard_is_called_by_its_language() {
+        let all: Vec<String> = ["en-US", "lv-LV", "sr-Latn-RS"].map(String::from).to_vec();
+        assert_eq!(keyboard_code("en-US", &all), "EN");
+        assert_eq!(keyboard_code("lv-LV", &all), "LV");
+        assert_eq!(keyboard_code("sr-Latn-RS", &all), "SR");
+        let two: Vec<String> = ["en-US", "en-GB", "de"].map(String::from).to_vec();
+        assert_eq!(keyboard_code("en-GB", &two), "EN-GB");
+        assert_eq!(keyboard_code("en-us", &two), "EN-US");
+        assert_eq!(keyboard_code("de", &two), "DE");
+        assert_eq!(keyboard_code("", &two), "");
+    }
 
     // The language is one for the whole program, so the tests that change it take turns.
     fn alone() -> std::sync::MutexGuard<'static, ()> {

@@ -723,3 +723,4 @@ Camera = Máy ảnh
 Microphone = Micrô
 Words of the song = Lời bài hát
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = Dòng đang hát, dưới tên bài. Hỏi lrclib.net bằng tên bài và nghệ sĩ
+Keyboard layout = Bố cục bàn phím

@@ -719,3 +719,4 @@ Camera = Камера
 Microphone = Микрофон
 Words of the song = Текст песни
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = Исполняемая строка под названием. Запрашивает lrclib.net по названию и исполнителю
+Keyboard layout = Раскладка клавиатуры

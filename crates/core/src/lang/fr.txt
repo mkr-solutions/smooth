@@ -720,3 +720,4 @@ Camera = Caméra
 Microphone = Microphone
 Words of the song = Paroles de la chanson
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = La ligne chantée, sous le titre. Interroge lrclib.net avec le titre et l’artiste
+Keyboard layout = Disposition du clavier

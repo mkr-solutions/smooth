@@ -721,3 +721,4 @@ Camera = カメラ
 Microphone = マイク
 Words of the song = 歌詞
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = 歌われている行をタイトルの下に表示。タイトルとアーティスト名で lrclib.net に問い合わせます
+Keyboard layout = キーボード レイアウト

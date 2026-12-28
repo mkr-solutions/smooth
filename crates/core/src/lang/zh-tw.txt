@@ -722,3 +722,4 @@ Camera = 相機
 Microphone = 麥克風
 Words of the song = 歌詞
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = 在標題下顯示正在唱的那一行。會用歌名和歌手向 lrclib.net 查詢
+Keyboard layout = 鍵盤配置

@@ -16,7 +16,8 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 ## What it does
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
-activity, screen time, wallpaper. Drag islands, the pill and apps to reorder them, and right-click an island to hide it. Hold one app
+activity, screen time, wallpaper. Where there is more than one keyboard layout, the status says which one the window in front
+writes with, and a click takes the next. Drag islands, the pill and apps to reorder them, and right-click an island to hide it. Hold one app
 over another for a moment and let go: the two become a folder, one icon that opens to show what is in it. Icons grow under the pointer, windows show live
 previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
 screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only

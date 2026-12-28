@@ -972,6 +972,10 @@ impl App {
             }
             return;
         }
+        // 8 says that the language of the keyboard has changed, and every window may have its own.
+        if code == 8 || ACTIVATED.contains(&code) {
+            self.typed_with();
+        }
         if ACTIVATED.contains(&code) {
             self.activated();
             for s in &self.screens {
@@ -1429,6 +1433,22 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = State::palette(cfg, dark, accent);
+        self.typed_with();
+    }
+    /// Which keyboard the window in front writes with, for the status. Only where there is another to switch to.
+    fn typed_with(&mut self) {
+        let st = &mut self.st;
+        let asked = st.cfg.bar.shows(Island::Status) && st.cfg.bar.status_shows(smooth_core::config::StatusItem::Keyboard);
+        let all = if asked { util::typed_languages() } else { vec![] };
+        let new = match all.len() > 1 {
+            // A window that does not say leaves what the last one said.
+            true => util::typed_language().map(|(name, title)| (smooth_core::i18n::keyboard_code(&name, &all), title)).or_else(|| st.keyboard.clone()),
+            false => None,
+        };
+        if st.keyboard != new {
+            st.keyboard = new;
+            self.dirty |= topic::PRIVACY;
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -2621,6 +2641,7 @@ impl App {
         if now.bar.up != was.bar.up || now.bar.status != was.bar.status || now.bar.status_hidden != was.bar.status_hidden || now.bar.battery_percent != was.bar.battery_percent {
             self.dirty |= topic::ALL;
             self.look_around();
+            self.typed_with();
         }
         if now.home.lyrics != was.home.lyrics || now.home.media != was.home.media {
             self.ask_for_words();

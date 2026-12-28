@@ -204,6 +204,8 @@ pub struct General {
 #[serde(rename_all = "kebab-case")]
 pub enum StatusItem {
     Weather,
+    /// Which keyboard is written with, where there is more than one.
+    Keyboard,
     Network,
     Sound,
     Battery,
@@ -211,7 +213,7 @@ pub enum StatusItem {
     Clock,
 }
 impl StatusItem {
-    pub const ALL: [StatusItem; 5] = [StatusItem::Weather, StatusItem::Network, StatusItem::Sound, StatusItem::Battery, StatusItem::Clock];
+    pub const ALL: [StatusItem; 6] = [StatusItem::Weather, StatusItem::Keyboard, StatusItem::Network, StatusItem::Sound, StatusItem::Battery, StatusItem::Clock];
     /// Those that open the quick settings stand together.
     pub fn quick(self) -> bool {
         matches!(self, StatusItem::Network | StatusItem::Sound | StatusItem::Battery)
@@ -1109,9 +1111,11 @@ impl Config {
         // All that the status island can show has a place in its order.
         let mut had = std::collections::HashSet::new();
         self.bar.status.retain(|i| had.insert(*i));
-        for i in StatusItem::ALL {
+        for (k, i) in StatusItem::ALL.into_iter().enumerate() {
             if had.insert(i) {
-                self.bar.status.push(i);
+                // One that was not there follows the one it follows by itself, so that a new one is not behind the clock.
+                let before = k.checked_sub(1).and_then(|b| self.bar.status.iter().position(|x| *x == StatusItem::ALL[b]));
+                self.bar.status.insert(before.map_or(self.bar.status.len(), |b| b + 1), i);
             }
         }
         had.clear();
@@ -1187,11 +1191,22 @@ mod tests {
         c.bar.status_hidden = StatusItem::ALL.to_vec();
         c.repair();
         assert_eq!(c.bar.status[..2], [StatusItem::Clock, StatusItem::Sound]);
-        assert_eq!(c.bar.status.len(), 5);
+        assert_eq!(c.bar.status.len(), StatusItem::ALL.len());
         assert!(c.bar.status_shows(StatusItem::Clock));
         c.bar.status_show(StatusItem::Weather, false);
         c.repair();
         assert!(!c.bar.status_shows(StatusItem::Weather) && c.bar.status_shows(StatusItem::Sound));
+    }
+    #[test]
+    fn a_new_status_item_stands_where_it_would_by_itself() {
+        use StatusItem::*;
+        // Settings written before the keyboard was one of them, with the clock moved to the front.
+        let mut c = Config::parse("[bar]\nstatus = [\"clock\", \"weather\", \"network\", \"sound\", \"battery\"]\n");
+        assert_eq!(c.bar.status, [Clock, Weather, Keyboard, Network, Sound, Battery]);
+        assert!(c.bar.status_shows(Keyboard));
+        c.bar.status = vec![Sound];
+        c.repair();
+        assert_eq!(c.bar.status, [Sound, Battery, Clock, Weather, Keyboard, Network]);
     }
     #[test]
     fn only_small_islands_go_up_and_only_with_a_bar_there() {

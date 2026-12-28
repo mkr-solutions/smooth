@@ -382,6 +382,7 @@ impl App {
                 }
             }
 
+            Act::Keyboard => util::next_keyboard(),
             Act::Wifi(on) => {
                 self.st.net.wifi = Some(on);
                 let _ = self.to.net.send(net::Cmd::WifiPower(on));

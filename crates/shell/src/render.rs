@@ -121,6 +121,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     }
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "bar-keyboard" => {
+            st.keyboard = Some(("EN".into(), "English (United States)".into()));
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "home-lyrics" => {
             // A line of a song nobody has written, as the one that is being sung.

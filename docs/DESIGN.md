@@ -576,6 +576,14 @@ is asked once. A name is checked to be a plain file name before it becomes part 
 (their way of saying *the same as*) is followed once. `image::svg` draws them with Direct2D, which knows the part of SVG that icons are
 made of. `State::icon` then gives the drawing where it would give the icon of the app.
 
+## Which keyboard
+
+With more than one keyboard layout the status names the one of the window in front (`StatusItem::Keyboard`, `State::keyboard`): `EN`,
+or `EN-GB` where two of them are English (`i18n::keyboard_code`). The shell hook says when it changes (code 8) and when another
+window comes forward, which may have its own; nothing asks in between. A window that does not say, as a console does not, leaves
+what was there. A click asks the window in front for the next one, as Win+Space would (`util::next_keyboard`). An item that settings
+written before it do not know follows the one it follows by itself (`Config::repair`), not the end of the list.
+
 ## The words of a song
 
 *Home panel → Words of the song* (`home.lyrics`, off) shows the line that is being sung where the artist stands, for as long as it

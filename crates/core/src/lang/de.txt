@@ -720,3 +720,4 @@ Camera = Kamera
 Microphone = Mikrofon
 Words of the song = Songtext
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = Die gesungene Zeile unter dem Titel. Fragt lrclib.net mit Titel und Interpret
+Keyboard layout = Tastaturlayout

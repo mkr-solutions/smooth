@@ -256,6 +256,7 @@ pub fn corner_name(c: Corner) -> &'static str {
 pub fn status_name(i: StatusItem) -> &'static str {
     match i {
         StatusItem::Weather => tr("Weather"),
+        StatusItem::Keyboard => tr("Keyboard layout"),
         StatusItem::Network => tr("Network"),
         StatusItem::Sound => tr("Sound"),
         StatusItem::Battery => tr("Battery"),

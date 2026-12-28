@@ -316,6 +316,8 @@ pub enum Act {
     Slide(Slide),
     Result(usize),
     Session(Session),
+    /// The next keyboard.
+    Keyboard,
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
@@ -617,6 +619,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// The keyboard of the window in front, as the bar says it and in full. None where there is only one.
+    pub keyboard: Option<(String, String)>,
     /// The words of a song and what the song is called. Without lines while they are on their way or nobody has them.
     pub lyrics: Option<(String, smooth_core::lyrics::Lines)>,
     /// This computer can hibernate, so it is offered next to sleep.
@@ -720,6 +724,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            keyboard: None,
             lyrics: None,
             hibernate: false,
         }

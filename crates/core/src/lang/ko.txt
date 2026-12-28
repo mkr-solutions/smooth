@@ -720,3 +720,4 @@ Camera = 카메라
 Microphone = 마이크
 Words of the song = 가사
 The line that is sung, under the title. Asks lrclib.net with the title and the artist = 부르는 줄을 제목 아래에 표시합니다. 제목과 아티스트로 lrclib.net에 묻습니다
+Keyboard layout = 키보드 레이아웃

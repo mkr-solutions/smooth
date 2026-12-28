@@ -167,6 +167,29 @@ pub fn typed_languages() -> Vec<String> {
     let n = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutList(Some(&mut all)) };
     all.iter().take(n.max(0) as usize).map(|k| language_name(k.0 as usize as u16)).collect()
 }
+/// The language of the keyboard that the window in front writes with, by its name in Windows and as people read it.
+/// Nothing where the window does not say, as a console does not.
+pub fn typed_language() -> Option<(String, String)> {
+    unsafe {
+        let h = GetForegroundWindow();
+        let id = GetKeyboardLayout(GetWindowThreadProcessId(h, None)).0 as usize as u16;
+        let name = (!h.is_invalid() && id != 0).then(|| language_name(id)).filter(|n| !n.is_empty())?;
+        let mut title = [0u16; 128];
+        windows::Win32::Globalization::GetLocaleInfoEx(&HSTRING::from(&name), windows::Win32::Globalization::LOCALE_SLOCALIZEDDISPLAYNAME, Some(&mut title));
+        let title = text(&title);
+        Some((name.clone(), if title.is_empty() { name } else { title }))
+    }
+}
+/// The next keyboard for the window in front, as Win+Space chooses it.
+pub fn next_keyboard() {
+    unsafe {
+        let h = GetForegroundWindow();
+        if !h.is_invalid() {
+            // 1 is HKL_NEXT.
+            let _ = PostMessageW(Some(h), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(1));
+        }
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {
