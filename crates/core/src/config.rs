@@ -17,6 +17,11 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// What is behind Start while it takes the screen: the windows as they are, the windows out of focus, or the
+    /// wallpaper alone, as if they had all been put away. None of them is touched.
+    Behind { Off, Blur, Desktop }
+);
+choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
     AppsOn { Everywhere, MainAndOwn, Own }
@@ -928,6 +933,8 @@ pub struct SearchCfg {
     pub all_apps: bool,
     /// Start takes the screen and shows every app as a large icon.
     pub launchpad: bool,
+    /// What the rest of the screen looks like meanwhile.
+    pub behind: Behind,
     /// The keys that bring up the command palette, if any.
     pub palette: PaletteKey,
     /// What is opened often comes first. The list of it is kept on this computer.
@@ -1102,7 +1109,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false, palette: PaletteKey::Off, learn: true, money: false, names: BTreeMap::new() }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, launchpad: false, behind: Behind::Off, palette: PaletteKey::Off, learn: true, money: false, names: BTreeMap::new() }
     }
 }
 impl Default for Alerts {
@@ -1339,6 +1346,9 @@ mod tests {
         // An app that is no longer pinned is not in what the folder shows.
         c.bar.start_pins.as_mut().unwrap().retain(|p| p != "e");
         assert_eq!(c.bar.start_apps_in(1, c.bar.start_pins.as_deref().unwrap()), ["a", "b"]);
+        // Nor is anything laid behind Start unless it was asked for.
+        let old: Config = toml::from_str("[search]\nlaunchpad = true").unwrap();
+        assert_eq!(old.search.behind, Behind::Off);
         // Settings from before there were folders in Start have none.
         let old: Config = toml::from_str("[bar]\nstart_pins = [\"a\"]").unwrap();
         assert!(old.bar.start_folders.is_empty());

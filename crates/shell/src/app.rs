@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::Color;
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Behind, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -186,6 +186,8 @@ pub struct App {
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
+    /// The wallpaper of each screen, to lay over it behind Start.
+    covers: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
@@ -369,6 +371,7 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
+            covers: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
             hover: None,
@@ -1364,9 +1367,13 @@ impl App {
                     self.agents(now);
                 }
             }
-            Msg::Wallpaper(small, accent, blurred) => {
+            Msg::Wallpaper(small, accent, blurred, covers) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
+                self.covers = covers.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
+                for s in &mut self.screens {
+                    s.cover(self.covers.get(&s.m.id));
+                }
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
                 let glass = !self.walls.is_empty();
                 if accent != st.accent || glass {
@@ -1468,13 +1475,17 @@ impl App {
         for s in &mut self.screens {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
+            s.cover(self.covers.get(&s.m.id));
         }
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let all = || self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect();
+        let v = if self.wallpaper_glass() { all() } else { vec![] };
+        let search = &self.st.cfg.search;
+        let covers = if search.launchpad && search.behind == Behind::Desktop { all() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-        jobs::wallpaper(&self.link, main, v);
+        jobs::wallpaper(&self.link, main, v, covers);
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {
@@ -2621,6 +2632,10 @@ impl App {
         }
         if now.search.launchpad != was.search.launchpad {
             self.icon_size();
+        }
+        if (now.search.launchpad, now.search.behind) != (was.search.launchpad, was.search.behind) {
+            // The picture that stands for the desktop is had only while it is wanted.
+            self.wallpaper();
         }
         if now.general.wallpaper_click != was.general.wallpaper_click {
             self.watch_wallpaper();

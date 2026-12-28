@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
-use smooth_core::config::{Corner, Edge, Island};
+use smooth_core::config::{Behind, Corner, Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -21,6 +21,12 @@ use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
+
+/// What lies over a screen behind Start, and which kind it is.
+struct Veil {
+    root: ContainerVisual,
+    kind: Behind,
+}
 
 /// Something open on a screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +71,20 @@ pub fn stays(w: &What) -> bool {
 pub fn put_away(st: &crate::state::State, w: &What) -> bool {
     matches!(w, What::Settings(_)) && st.cfg.bar.minimised
 }
+
+/// What is laid over the rest of a screen while this is open there: only Start that takes the screen asks for it.
+pub fn veil(st: &State, panel: Option<&What>) -> Behind {
+    match panel {
+        Some(What::Start) if st.cfg.search.launchpad => st.cfg.search.behind,
+        _ => Behind::Off,
+    }
+}
+/// How much longer than a panel it takes to come and to go: it is the whole screen, and what is quick for a panel is
+/// a flash there.
+const VEIL: f32 = 3.4;
+/// How far the picture of the desktop comes in from: it settles like something that was put down. Going, it only
+/// fades: a picture that moves while the windows show through it is two things at once, and looks like a flash.
+const VEIL_FROM: f32 = 1.05;
 
 /// The island that normally expands, even when the panel is set to float.
 pub fn panel_owner(w: &What) -> Option<Island> {
@@ -194,6 +214,12 @@ pub struct Overlay {
     touch: Touch,
     style: GlassStyle,
     wall: Option<Layer>,
+    /// Glass is a plain colour: there is nothing to blur.
+    solid: bool,
+    /// The wallpaper to lay over the screen, what lies over it now, and when that is gone for good.
+    cover: Option<Layer>,
+    veil: Option<Veil>,
+    veil_gone: Option<Instant>,
     lens: Lens,
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
@@ -271,6 +297,10 @@ impl Overlay {
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), st.cfg.look.liquid)?,
             wall: None,
+            solid: true,
+            cover: None,
+            veil: None,
+            veil_gone: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(gfx, show),
             thumbs_at: None,
@@ -322,6 +352,7 @@ impl Overlay {
 
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
     pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
+        self.solid = solid;
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
             Some(b) => {
@@ -428,10 +459,89 @@ impl Overlay {
     }
 
     /// Bring everything on this screen in line with the state.
+    /// The picture of the wallpaper that stands for the desktop behind Start, or none if that is not wanted.
+    pub fn cover(&mut self, wall: Option<&Rc<Bitmap>>) {
+        self.cover = wall.and_then(|b| {
+            let l = self.gfx.layer().ok()?;
+            l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0)).ok()?;
+            l.stretch().ok()?;
+            Some(l)
+        });
+        // What lies there now was made of the old one.
+        if let Some(v) = self.veil.take() {
+            let _ = self.panels.Parent().and_then(|p| p.Children()).and_then(|k| k.Remove(&v.root));
+            self.veil_gone = None;
+        }
+    }
+    /// Lay something over the whole screen, below the bar and what is open, or take it away again. No window is
+    /// touched: they are only not seen, or not clearly.
+    fn lay(&mut self, st: &State, motion: Motion, want: Behind) -> Result<()> {
+        use smooth_compose::glass::{fade_gently, zoom_gently};
+        // As fast as the panels are, and not at all where they do not move either. Evenly, so that it goes along with
+        // Start all the way and is not there at once.
+        let time = motion.popover().mul_f32(VEIL);
+        match (&self.veil, want) {
+            (None, Behind::Off) => return Ok(()),
+            (Some(v), Behind::Off) => {
+                if self.veil_gone.is_none() {
+                    fade_gently(&v.root, 0.0, time)?;
+                    self.veil_gone = Some(Instant::now() + time);
+                }
+                return Ok(());
+            }
+            (Some(v), _) if v.kind == want => {
+                // It may have been on its way out.
+                if self.veil_gone.take().is_some() {
+                    fade_gently(&v.root, 1.0, time)?;
+                }
+                return Ok(());
+            }
+            (Some(v), _) => {
+                self.panels.Parent()?.Children()?.Remove(&v.root)?;
+                self.veil = None;
+            }
+            (None, _) => {}
+        }
+        self.veil_gone = None;
+        let c = &self.gfx.compositor;
+        let size = (self.m.w as f32, self.m.h as f32);
+        let (root, back, shade) = (c.CreateContainerVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        for v in [&back, &shade] {
+            smooth_compose::glass::sized(v, size.0, size.1)?;
+            root.Children()?.InsertAtTop(v)?;
+        }
+        smooth_compose::glass::sized(&root, size.0, size.1)?;
+        // The wallpaper in place of the windows; or the windows out of focus; or, where nothing can be blurred or
+        // the picture is not there yet, only a shade over them.
+        let cover = self.cover.as_ref().filter(|_| want == Behind::Desktop);
+        let dark = match (cover, c.CreateHostBackdropBrush()) {
+            (Some(l), _) => {
+                back.SetBrush(l.brush())?;
+                0.14
+            }
+            (None, Ok(behind)) if !self.solid => {
+                back.SetBrush(&behind)?;
+                0.38
+            }
+            _ => 0.6,
+        };
+        shade.SetBrush(&c.CreateColorBrushWithColor(smooth_compose::glass::ui_color(st.pal.solid.alpha(dark)))?)?;
+        self.panels.Parent()?.Children()?.InsertBelow(&root, &self.bars)?;
+        // The picture comes a little closer than it is and settles; what is blurred live has no size to change.
+        smooth_compose::glass::pivot(&back, size.0 / 2.0, size.1 / 2.0)?;
+        if !time.is_zero() {
+            smooth_compose::glass::fade(&root, Some(0.0), 0.0, Duration::ZERO, Duration::ZERO)?;
+            zoom_gently(&back, Some(VEIL_FROM), 1.0, time)?;
+        }
+        fade_gently(&root, 1.0, time)?;
+        self.veil = Some(Veil { root, kind: want });
+        Ok(())
+    }
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
+        self.lay(st, motion, veil(st, panel.as_ref().map(|p| &p.what)))?;
         let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what)?, views::size(st, &sh, self.ctx, &p.what))));
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
         // Adding a pin changes the width of the whole bar. Keep the switches under the pointer.
@@ -1192,6 +1302,13 @@ impl Overlay {
             }
             keep
         });
+        if self.veil_gone.is_some_and(|t| now >= t) {
+            self.veil_gone = None;
+            if let Some(v) = self.veil.take() {
+                let _ = self.panels.Parent().and_then(|p| p.Children()).and_then(|k| k.Remove(&v.root));
+            }
+        }
+        soon(self.veil_gone);
         if self.thumbs_at.is_some_and(|t| now >= t) {
             self.thumbs_at = None;
             self.thumbs_for.clear();
@@ -1264,6 +1381,23 @@ fn plan_thumbs(list: &[(isize, Rect)], shown: bool, pending_at: Option<Instant>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_start_that_takes_the_screen_has_something_laid_behind_it() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = crate::state::State::new(Default::default(), look);
+        // Nothing unless it is asked for.
+        st.cfg.search.launchpad = true;
+        assert_eq!(veil(&st, Some(&What::Start)), Behind::Off);
+        for kind in [Behind::Blur, Behind::Desktop] {
+            st.cfg.search.behind = kind;
+            assert_eq!(veil(&st, Some(&What::Start)), kind);
+            // Not behind anything else, and not when nothing is open.
+            assert_eq!((veil(&st, Some(&What::Clips)), veil(&st, Some(&What::Home)), veil(&st, None)), (Behind::Off, Behind::Off, Behind::Off));
+        }
+        // The small Start is a panel like the others.
+        st.cfg.search.launchpad = false;
+        assert_eq!(veil(&st, Some(&What::Start)), Behind::Off);
+    }
     #[test]
     fn settings_are_put_away_only_where_they_have_a_place_to_wait() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

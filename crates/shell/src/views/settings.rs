@@ -640,6 +640,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Start fills the screen"), tr("Every app as a large icon; typing still searches"), cfg.search.launchpad, |c| c.search.launchpad ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            if cfg.search.launchpad {
+                l.pick(
+                    tr("Behind Start"),
+                    tr("The windows out of focus, or the wallpaper alone. No window is moved"),
+                    picks!(cfg.search.behind, search.behind; tr("As it is") => Behind::Off, tr("Blurred") => Behind::Blur, tr("Desktop only") => Behind::Desktop),
+                );
+            }
             if !cfg.search.names.is_empty() {
                 l.section(tr("Short names"));
                 for (name, key) in &cfg.search.names {

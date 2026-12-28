@@ -323,7 +323,15 @@ copy in use would undo what this one did.
 
 *Start fills the screen* (`search.launchpad`) shows every app as a large icon, the pinned ones first, from below the top edge to above
 the bar. Without *Show all apps* it is the pinned ones alone (`start::every`), in a panel no larger than they ask for. It is nobody's panel then (`grows_from`): it floats over the apps like any panel that does, but in the middle of the screen and not
-beside its button (`layout::opens_from`), where a wide one leaned against the edge. Typing makes it the search as
+beside its button (`layout::opens_from`), where a wide one leaned against the edge. From top to bottom it is in the middle as well (`layout::settled`), as far as the bar and a pill at the top leave room, so that a few apps do not sit on the bar under an empty screen.
+
+*Behind Start* (`search.behind`, `overlay::veil`) lays one visual over the whole screen, below the bar and the panels, while Start
+takes the screen (`Overlay::lay`): the host backdrop with a shade for *Blurred*, or a picture of the wallpaper for *Desktop only*,
+a third of the screen's size and barely out of focus, which is read with the other pictures of the wallpaper and only while it is
+wanted (`jobs::wallpaper`, `Overlay::cover`). Minimising the windows for real was the other way to that look, and was not taken:
+it tells every program that it was put away, has to put them all back in order, and leaves them minimised if this program ends
+meanwhile. Where glass is a plain colour, or the picture is not there yet, it is a shade alone. It comes and goes gently in a little more than three times the time of a panel (`Motion::popover`, `glass::fade_gently`), so it follows the speed that was chosen and stands still where nothing moves. Coming, the picture of the desktop settles from a little closer; going, it only fades, because the usual easing does most of its way at once and a picture that jumps while the windows show through it looked like a flash. It is removed
+from the tree once it is gone, so nothing is blurred when Start is closed. Typing makes it the search as
 before, at the size of the search. Icons are loaded as large as they are drawn (`App::icon_size`), which empties the cache of icons
 when the setting changes.
 

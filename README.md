@@ -54,7 +54,8 @@ its file is, or uninstalls it. *Settings → Search → Start fills the screen* 
 Launchpad on a Mac; typing still searches. With *Show all apps* off it is the pinned ones alone, and only as large as they need.
 It stands in the middle of the screen either way, from side to side and from top to bottom, and the pinned apps can be dragged into another order. Hold one of them over
 the middle of another for a moment and let go, and the two are a folder there: a tile that opens inside Start, with a name you can
-give it. Drag an app up out of the open folder, or right-click it, to take it out again.
+give it. Drag an app up out of the open folder, or right-click it, to take it out again. *Settings → Start and search → Behind
+Start* blurs the windows behind it, or shows the wallpaper alone as if they had all been put away; none of them is touched.
 
 Search learns: what you open often comes first, from a list that stays on your computer (*Settings → Search → What I open often
 comes first*). `10 km in miles`, `72 f` or `5 fl oz in ml` converts, and with *Convert money* switched on `$20 in eur` does too, with

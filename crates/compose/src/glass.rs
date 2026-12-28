@@ -20,6 +20,14 @@ pub fn ui_color(c: Color) -> windows::UI::Color {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     windows::UI::Color { A: q(c.a), R: q(c.r), G: q(c.g), B: q(c.b) }
 }
+/// Give a visual its size, in pixels.
+pub fn sized(v: &impl Interface, w: f32, h: f32) -> Result<()> {
+    v.cast::<Visual>()?.SetSize(Vector2 { X: w, Y: h })
+}
+/// The point a visual grows from and shrinks to, in its own pixels.
+pub fn pivot(v: &impl Interface, x: f32, y: f32) -> Result<()> {
+    v.cast::<Visual>()?.SetCenterPoint(Vector3 { X: x, Y: y, Z: 0.0 })
+}
 pub fn single(v: f32) -> Result<IReference<f32>> {
     PropertyValue::CreateSingle(v)?.cast()
 }
@@ -727,6 +735,35 @@ pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>,
 }
 
 /// Quick start, long soft landing.
+/// For what is large and slow: it sets off gently and arrives gently. `ease` does most of its way at once, which on a
+/// whole screen is a jolt.
+fn gentle(c: &Compositor) -> Result<CubicBezierEasingFunction> {
+    c.CreateCubicBezierEasingFunction(Vector2 { X: 0.4, Y: 0.0 }, Vector2 { X: 0.2, Y: 1.0 })
+}
+/// Fade something large from what it is to `to`.
+pub fn fade_gently(v: &impl Interface, to: f32, time: Duration) -> Result<()> {
+    let v: Visual = v.cast()?;
+    if time.is_zero() {
+        return fade(&v, None, to, time, Duration::ZERO);
+    }
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    a.InsertKeyFrameWithEasingFunction(1.0, to, &gentle(&c)?)?;
+    a.SetDuration(span(time))?;
+    v.StartAnimation(h!("Opacity"), &a)
+}
+/// And let it grow or shrink the same way.
+pub fn zoom_gently(v: &impl Interface, from: Option<f32>, to: f32, time: Duration) -> Result<()> {
+    let v: Visual = v.cast()?;
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    if let Some(f) = from {
+        a.InsertKeyFrame(0.0, f)?;
+    }
+    a.InsertKeyFrameWithEasingFunction(1.0, to, &gentle(&c)?)?;
+    a.SetDuration(span(time.max(Duration::from_millis(1))))?;
+    SIDES.iter().try_for_each(|n| v.StartAnimation(n, &a))
+}
 pub fn ease(c: &Compositor) -> Result<CubicBezierEasingFunction> {
     c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.3, Y: 1.0 })
 }
