@@ -172,7 +172,8 @@ top with the island), or your own mix, which lists those pieces to switch one by
 those who like to tinker:
 
 - **Bar at the top**: black from edge to edge or glass, the clock at its end instead of in the island, the date short, long or not at all,
-  and the apps that are on the screen next to the one in front.
+  and the apps that are on the screen next to the one in front. A black island in a black bar floats in it, a little lighter and round
+  at both ends, and is not there while it has nothing to show.
 - **Arrangement**: drag the rows to order the islands and switch each on or off; small islands (memory, processor, disks, network, limits,
   GitHub, screen time, scripts) can stand in the bar at the top instead; what the status shows, and in which order; the battery in numbers.
 - **Quick settings**: which buttons there are, in which order, and buttons of your own that open a program, a file, a folder or an address.

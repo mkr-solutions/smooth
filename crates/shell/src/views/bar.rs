@@ -89,7 +89,18 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
+    if i == Island::Pill && st.on_ledge(i, h) && !bare(st) {
+        // The island itself, in the bar it floats in.
+        let a = ui.p.area().inset(0.0, FLOAT);
+        ui.p.fill(a, a.h / 2.0, c.track);
+    }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+}
+/// How far an island that floats in the bar at the top stays from the edges of the bar.
+const FLOAT: f32 = 4.0;
+/// Whether a docked pill has nothing at all on it: the clock is elsewhere, nothing plays, nothing was dropped on it.
+fn bare(st: &State) -> bool {
+    st.pill() == Pill::Idle && !st.pill_clock() && st.stash.shown(false).count() == 0
 }
 
 /// What an island says, in words.

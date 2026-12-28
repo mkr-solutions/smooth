@@ -487,6 +487,9 @@ mean. It is pure and has its tests.
 The bar at the top takes its colour from `bar.top_black`, apart from the island. Black from edge to edge is not glass, and it has no shadow
 either way: a shadow under a strip that touches the edge of the screen only darkens the window below (`Glass::flat`). The clock can leave
 the island for the end of the strip (`top_clock`), the island is then a small empty piece of the edge until it has something to say.
+A black island in a black strip would be a notch nobody sees. It floats in the strip instead (`State::afloat`): its glass is put away
+like that of everything else that lies there (`on_ledge`), and the page paints a capsule a little lighter than the bar, but only
+while there is something on it (`bar::bare`). What it opens is black glass from the edge as before.
 Small islands can go up beside the tray (`bar.up`, `Island::can_rise`): there they are text on the strip, as the status is.
 
 The buttons of the quick settings are a list too (`QuickCfg`, `Tile`): the built-in ones by kind, the user's own with a name and what

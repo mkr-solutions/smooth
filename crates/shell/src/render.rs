@@ -241,7 +241,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "docked-activity" | "docked-join" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all"
-        | "topbar-all-music" | "topbar-scripts" | "topbar-activity" | "docked-seconds" | "topbar-all-seconds" | "docked-no-music" => {
+        | "topbar-black" | "topbar-black-music" | "topbar-black-timer" | "topbar-all-music" | "topbar-scripts" | "topbar-activity" | "docked-seconds" | "topbar-all-seconds" | "docked-no-music" => {
             st.cfg.bar.pill_on_top = true;
             st.cfg.general.seconds = name.ends_with("-seconds");
             st.cfg.home.pill_music = name != "docked-no-music";
@@ -254,6 +254,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.cfg.bar.top_open = true;
                 st.cfg.bar.top_date = smooth_core::config::DateLook::Long;
             }
+            if name.starts_with("topbar-black") {
+                // Black from side to side with a black island in it, which is the clock.
+                st.cfg.bar.top_black = true;
+                st.cfg.bar.island_black = true;
+                st.cfg.bar.top_open = true;
+            }
             if name == "topbar-quick" {
                 st.track = None;
                 return Some(vec![What::Quick(Quick::Main)]);
@@ -261,7 +267,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.code = None;
             match name {
                 "docked-hint" => st.hint = Some(Hint { glyph: g::BLUETOOTH, text: "Buds Pro".into(), more: tr("Connected").into(), warn: false, until: Instant::now() + Duration::from_secs(60) }),
-                "docked-timer" => {
+                "docked-timer" | "topbar-black-timer" => {
                     st.track = None;
                     st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1114), paused: None, focus: true });
                 }
@@ -294,7 +300,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     st.cfg.bar.show(Island::Scripts, true);
                     st.cfg.bar.rise(Island::Scripts, true);
                 }
-                "docked" | "topbar" | "topbar-all" => {
+                "docked" | "topbar" | "topbar-all" | "topbar-black" => {
                     st.track = None;
                     st.events.clear();
                     st.own.clear();

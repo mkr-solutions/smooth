@@ -825,9 +825,15 @@ impl State {
     pub fn in_ledge(&self, i: Island, h: f32) -> bool {
         self.ledge() && self.aloft(i) && h <= crate::layout::TOP + 0.5
     }
-    /// Whether it lies on that strip, without glass of its own. The pill is an island still.
+    /// Whether it lies on that strip, without glass of its own. The pill is an island still, unless it floats.
     pub fn on_ledge(&self, i: Island, h: f32) -> bool {
-        self.in_ledge(i, h) && i != Island::Pill
+        self.in_ledge(i, h) && (i != Island::Pill || self.afloat())
+    }
+    /// Whether the pill up there is black in a black bar. A notch of the colour of what it is cut into is not seen, so
+    /// it is an island in the bar instead: round at both ends and a little lighter, and only there while it has
+    /// something to show.
+    pub fn afloat(&self) -> bool {
+        self.ledge() && self.cfg.bar.top_black && self.cfg.bar.island_black
     }
     /// The app whose window is in front, and its name. Nothing while that is the desktop.
     pub fn front(&self) -> Option<(&str, String)> {
