@@ -192,6 +192,7 @@ Some are our own finds, some were reported to the original project.
 - The frame in Alt+Tab jumps, so that it does not pass behind the pictures.
 - The arrows up and down in Alt+Tab and All windows go to the row above or below. They used to go to the window beside, or past the
   last one, and then no window had the frame.
+- A key chosen for the command palette works at once. It used to wait for Smooth to be started again.
 - A rare crash at the start is gone: a worker thread that ended at the wrong moment could take the compositor's ground away. It
   showed in the tests about one run in twenty.
 

@@ -2672,23 +2672,7 @@ impl App {
                 self.open(p.what, Some(p.monitor), None);
             }
         }
-        let g = |c: &Config| {
-            let g = &c.general;
-            (
-                g.replace_taskbar,
-                g.win_key,
-                g.alt_tab,
-                g.media_keys,
-                g.clips_key && c.feeds.clipboard,
-                c.home.notifications,
-                c.bar.reserve_space,
-                c.bar.hide,
-                c.bar.island_space,
-                c.bar.top_bar,
-                c.switcher.app_key,
-            )
-        };
-        if g(&was) != g(&now) {
+        if taken(&was) != taken(&now) {
             self.take_over();
             self.look_around();
         }
@@ -2799,6 +2783,25 @@ impl App {
     }
 }
 
+/// What decides which keys and how much of the taskbar are taken. A change of any of it takes them anew.
+fn taken(c: &Config) -> impl PartialEq {
+    let g = &c.general;
+    (
+        g.replace_taskbar,
+        g.win_key,
+        g.alt_tab,
+        g.media_keys,
+        g.clips_key && c.feeds.clipboard,
+        c.home.notifications,
+        c.bar.reserve_space,
+        c.bar.hide,
+        c.bar.island_space,
+        c.bar.top_bar,
+        c.switcher.app_key,
+        c.search.palette,
+    )
+}
+
 /// Whether Smooth should step aside for a game.
 /// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start
 /// menu, Search, Task View) holds foreground focus so a second `Win` press closes the native menu
@@ -2826,6 +2829,29 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_chosen_in_the_settings_is_taken_at_once() {
+        let was = Config::default();
+        // Each of these says which keys are ours. Without a restart, that is.
+        type Change = fn(&mut Config);
+        let changes: [(&str, Change); 5] = [
+            ("the palette", |c| c.search.palette = smooth_core::config::PaletteKey::AltSpace),
+            ("Alt+Tab", |c| c.general.alt_tab = !c.general.alt_tab),
+            ("Win", |c| c.general.win_key = !c.general.win_key),
+            ("the volume", |c| c.general.media_keys = !c.general.media_keys),
+            ("the key above Tab", |c| c.switcher.app_key = !c.switcher.app_key),
+        ];
+        for (name, change) in changes {
+            let mut now = was.clone();
+            change(&mut now);
+            assert!(taken(&was) != taken(&now), "{name}");
+        }
+        // And what has nothing to do with them leaves them alone.
+        let mut now = was.clone();
+        now.look.tint = 0.5;
+        assert!(taken(&was) == taken(&now));
+    }
 
     #[test]
     fn step_aside_survives_native_start_menu_until_focus_leaves() {
