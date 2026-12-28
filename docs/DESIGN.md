@@ -311,7 +311,8 @@ copy in use would undo what this one did.
 ## Start across the screen
 
 *Start fills the screen* (`search.launchpad`) shows every app as a large icon, the pinned ones first, from below the top edge to above
-the bar. Without *Show all apps* it is the pinned ones alone (`start::every`), in a panel no larger than they ask for. It is nobody's panel then (`grows_from`): it floats over the apps like any panel that does. Typing makes it the search as
+the bar. Without *Show all apps* it is the pinned ones alone (`start::every`), in a panel no larger than they ask for. It is nobody's panel then (`grows_from`): it floats over the apps like any panel that does, but in the middle of the screen and not
+beside its button (`layout::opens_from`), where a wide one leaned against the edge. Typing makes it the search as
 before, at the size of the search. Icons are loaded as large as they are drawn (`App::icon_size`), which empties the cache of icons
 when the setting changes.
 

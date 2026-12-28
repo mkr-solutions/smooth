@@ -102,6 +102,7 @@ the one at the bottom: *Arrangement → In the bar at the top*.
 |---|---|---|
 | Start fills the screen | Every app as a large icon, like Launchpad on a Mac. Typing still searches. | *Start and search → Start fills the screen* |
 | Only the pinned apps | With *Show all apps* off, Start shows the pinned apps alone, in a panel no larger than they need. Search still finds everything. | *Start and search → Show all apps* |
+| Start in the middle | Start that fills the screen stands in the middle of it, however many apps it shows and wherever its button is on the bar. | — |
 | Search learns | What is opened often comes first. The list stays on this computer. | *Start and search → What I open often comes first* |
 | Converting | `10 km in miles`, `72 f`, `5 fl oz in ml`. With *Convert money* on, `$20 in eur` too. | type it; *Start and search → Convert money* |
 | A look at a file | Choose a file with the arrows and Space shows it large without opening it. | Space on a result |
@@ -193,6 +194,7 @@ Some are our own finds, some were reported to the original project.
 - The arrows up and down in Alt+Tab and All windows go to the row above or below. They used to go to the window beside, or past the
   last one, and then no window had the frame.
 - A key chosen for the command palette works at once. It used to wait for Smooth to be started again.
+- Start that fills the screen is in the middle of it. It used to lean against the left edge when its button was left of the middle.
 - A rare crash at the start is gone: a worker thread that ended at the wrong moment could take the compositor's ground away. It
   showed in the tests about one run in twenty.
 

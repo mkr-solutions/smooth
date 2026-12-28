@@ -1,5 +1,5 @@
 //! Where the islands of one screen go.
-use crate::state::State;
+use crate::state::{State, What};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
@@ -147,6 +147,16 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     rect(x, y, w, h)
 }
 
+/// What a floating panel opens beside. Start that takes the screen stands in the middle of it, however many apps it
+/// shows and wherever its button is on the bar: beside the button it leaned against the edge of the screen.
+pub fn opens_from(st: &State, ctx: Ctx, w: &What, from: Rect) -> Rect {
+    if *w == What::Start && st.cfg.search.launchpad {
+        rect(ctx.w / 2.0, from.y, 0.0, from.h)
+    } else {
+        from
+    }
+}
+
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
@@ -181,6 +191,23 @@ mod tests {
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
     }
+    #[test]
+    fn start_that_takes_the_screen_is_in_the_middle_of_it() {
+        let (ctx, mut st) = screen(1706.0, 1066.0);
+        // Its button is far to the left on the bar.
+        let button = rect(300.0, 1020.0, 40.0, 40.0);
+        let middle = |st: &State, w: &What, size: (f32, f32)| popover(st, ctx, opens_from(st, ctx, w, button), size).cx();
+        st.cfg.search.launchpad = true;
+        // A few apps, a screen full of them, and the search that typing makes of it.
+        for size in [(700.0, 300.0), (1560.0, 900.0), (800.0, 500.0)] {
+            assert!((middle(&st, &What::Start, size) - ctx.w / 2.0).abs() < 1.0, "{size:?}");
+        }
+        // Everything else is beside what it belongs to, and so is a small Start.
+        assert!(middle(&st, &What::Clips, (400.0, 300.0)) < 600.0);
+        st.cfg.search.launchpad = false;
+        assert!(middle(&st, &What::Start, (640.0, 500.0)) < 700.0);
+    }
+
     #[test]
     fn a_docked_pill_is_at_the_top_and_the_row_closes_up() {
         let sh = shared();
