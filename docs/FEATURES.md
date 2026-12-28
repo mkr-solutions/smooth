@@ -136,7 +136,7 @@ it. Typing `command palette` into Start opens the palette without any key.
 | All windows | Every window side by side with no key to hold, like Mission Control. A click, a number or Enter goes to one, Delete closes one, typing narrows them down. | a screen corner, `all windows` in Start, or *All windows* in the menu of an app |
 | Screen corners | A corner does something when the pointer is pushed into it: show the desktop, all windows, Task View, Start, or lock. *Sensitivity* sets how long the pointer has to stay. | *General → Screen corners* |
 | Click the wallpaper | A click between the icons of the desktop puts every window aside; the next brings them back. While it is on, Smooth hears every click of the mouse and looks only at whether one landed on the wallpaper. | *General → Click the wallpaper to show the desktop* |
-| Genie | A minimised window slips into its place on the bar and comes back out of it. | *Appearance → Genie when minimising* |
+| Genie | A minimised window slips into its place on the bar. Brought back, it is simply there again: the flight back ended in a flash. | *Appearance → Genie when minimising* |
 | No line around windows | Removes the thin line Windows 11 draws around each window. | *Windows and switching → No line around windows* |
 | Corners | Round, small or square, with a list of programs to leave alone. | *Windows and switching → Corners* |
 

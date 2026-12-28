@@ -344,9 +344,10 @@ the place, then the lines slide between them into it. A row is drawn inside two 
 is read at once, so that the place on the bar is there to go to. Where the window was is remembered while it is there
 (`wins::resting`): once it is minimised nobody says where a maximised or snapped window had been.
 
-A window that is brought back from the bar comes the same way in reverse (`App::bring`, `plan` with `back`), and is shown in the
-moment the picture arrives (`App::arrive`); the picture is taken away in that same moment, because the picture of a window that is
-just being shown is dark. Between the two there is as long as a window takes to show itself, a tenth of a second.
+A window that is brought back from the bar is simply there again (`App::bring`). It used to come the same way in reverse (`plan`
+with `back` still knows that way), but the picture of a window that is just being shown is dark, and so is the window while its
+picture is on show: the picture had to go before the window was painted, and the tenth of a second between the two was seen as a
+flash at the end of the flight. A way back needs a picture of our own, taken when the window is put away.
 Not in a game, and not when Windows is set to do without animations. Maximising has no animation meanwhile.
 
 ## Moving windows

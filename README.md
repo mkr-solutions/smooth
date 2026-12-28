@@ -68,7 +68,7 @@ Win+Alt+Space belongs to the Command Palette of PowerToys where that runs, so th
 result a short name of your own, `np` for an app or `ub` for a profile of Terminal: typed in full it is the first answer, in Start
 too, and *Settings → Search* lists the names you gave.
 
-*Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac, and come back out of it.
+*Settings → Appearance → Genie when minimising* lets a minimised window slip into its place on the bar the way it does on a Mac. Brought back, it is simply there again.
 
 **Alt+Tab** shows live windows, the one used last first. A quick press only switches and shows nothing. Type to filter, press a number to
 jump, the arrows to move the frame (up and down by a row), Delete to close, and with Alt the key above Tab goes through the windows of the app in front. The window that is chosen has a

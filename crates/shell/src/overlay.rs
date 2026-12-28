@@ -736,17 +736,13 @@ impl Overlay {
         let panels = [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k))));
         panels.chain(self.bar_pictures()).collect()
     }
-    /// The window whose picture was on its way is there itself now.
-    pub fn genie_over(&mut self) {
-        self.thumbs.land();
-    }
     /// How large the picture of a window is.
     pub fn picture_size(&self, win: isize) -> Option<(f32, f32)> {
         self.thumbs.source_size(win)
     }
-    /// A window was minimised: its picture goes from where it was into its place on the bar; `back`: it comes out of it
-    /// again. `was`: where it was on the desktop. `false` if nothing is shown.
-    pub fn genie(&mut self, st: &State, win: isize, was: (i32, i32, i32, i32), size: (f32, f32), back: bool) -> bool {
+    /// A window was minimised: its picture goes from where it was into its place on the bar. `was`: where it was on
+    /// the desktop. `false` if nothing is shown.
+    pub fn genie(&mut self, st: &State, win: isize, was: (i32, i32, i32, i32), size: (f32, f32)) -> bool {
         use smooth_core::genie;
         let k = self.scale;
         // The picture is the window without the edge that only the mouse can feel, so it is centred on where the window was.
@@ -770,7 +766,7 @@ impl Overlay {
         };
         let to = self.bar_pictures().into_iter().find(|p| p.0 == win).map(|p| p.1).or_else(name).or_else(button).unwrap_or(edge);
         let way = |c: genie::Curve| smooth_compose::thumbs::Way { pieces: c.pieces, end: c.end };
-        let rows: Vec<_> = genie::plan(from, to, size, back)
+        let rows: Vec<_> = genie::plan(from, to, size, false)
             .into_iter()
             .map(|b| smooth_compose::thumbs::Row {
                 lines: b.lines,
@@ -786,7 +782,7 @@ impl Overlay {
             })
             .collect();
         let flies = self.thumbs.fly(win, &rows, genie::TIME);
-        if flies && !back {
+        if flies {
             // Its picture on the bar waits for it to arrive.
             self.thumbs_for = self.wanted_pictures();
             self.thumbs_at = Some(Instant::now() + Duration::from_secs_f32(genie::TIME));

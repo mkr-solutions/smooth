@@ -65,8 +65,6 @@ pub enum Tick {
     Reveal,
     /// The pointer has been in a corner of the screen for a while.
     Corner,
-    /// A window that comes out of the bar is where it belongs.
-    Back,
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Icons of what is being started hop again.
@@ -242,8 +240,6 @@ pub struct App {
     pub coming: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The windows of other programs that have no line around them or other corners, by our doing.
     pub dressed: HashMap<isize, (bool, smooth_core::config::CornerLook)>,
-    /// The window whose picture is on its way out of the bar, to be brought back when it is there.
-    back: Option<isize>,
     /// Whether Windows moved windows itself before we took that over. `None` while we have not.
     animated: Option<bool>,
     pub game: bool,
@@ -403,7 +399,6 @@ impl App {
             pack_asked: Default::default(),
             coming: None,
             dressed: HashMap::new(),
-            back: None,
             animated: None,
             game: false,
             visible: true,
@@ -544,7 +539,7 @@ impl App {
             self.refresh(dirty);
         }
         for win in std::mem::take(&mut self.genies) {
-            self.fly(win, false);
+            self.fly(win);
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -752,7 +747,6 @@ impl App {
                 }
             }
             Tick::Corner => self.corner(),
-            Tick::Back => self.arrive(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Activity => self.activities_changed(),
@@ -1496,34 +1490,18 @@ impl App {
     fn genie(&self) -> bool {
         self.st.cfg.look.genie && !self.motion.reduced && !self.game
     }
-    /// The picture of a window goes into its place on the bar, or `back` out of it.
-    fn fly(&mut self, win: isize, back: bool) -> bool {
+    /// The picture of a window goes into its place on the bar.
+    fn fly(&mut self, win: isize) -> bool {
         let Some(size) = self.screens.first().and_then(|s| s.picture_size(win)) else { return false };
         let Some(was) = wins::resting(win, Some((size.0 as i32, size.1 as i32))) else { return false };
         let (x, y) = (was.0 + was.2 / 2, was.1 + was.3 / 2);
         let Some(s) = self.screens.iter_mut().find(|s| x >= s.m.x && x < s.m.x + s.m.w && y >= s.m.y && y < s.m.y + s.m.h) else { return false };
-        s.genie(&self.st, win, was, size, back)
+        s.genie(&self.st, win, was, size)
     }
-    /// Bring a window to the front. One that is minimised comes out of the bar the way it went into it.
+    /// Bring a window to the front. One that is minimised is simply there again: its picture cannot come out of the
+    /// bar the way it went in, see "The genie" in the design notes.
     pub fn bring(&mut self, win: isize) {
-        self.arrive();
-        if self.genie() && self.st.wins.iter().any(|w| w.hwnd == win && w.minimized) && self.fly(win, true) {
-            self.back = Some(win);
-            self.after(Tick::Back, (smooth_core::genie::TIME * 1000.0) as u64 - 10);
-        } else {
-            wins::activate(win);
-        }
-    }
-    /// The window that is on its way out of the bar is there now.
-    fn arrive(&mut self) {
-        self.cancel(Tick::Back);
-        if let Some(win) = self.back.take() {
-            wins::activate(win);
-            // While a picture of it is on show, a window that comes back stays dark, and so does the picture.
-            for s in &mut self.screens {
-                s.genie_over();
-            }
-        }
+        wins::activate(win);
     }
     /// While windows go to the bar our way, Windows does not also move them its own way. Put back when that ends.
     pub fn own_animation(&mut self, here: bool) {
