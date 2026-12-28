@@ -52,7 +52,7 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
 its file is, or uninstalls it. *Settings → Search → Start fills the screen* makes Start a grid of every app in large icons, like
 Launchpad on a Mac; typing still searches. With *Show all apps* off it is the pinned ones alone, and only as large as they need.
-It stands in the middle of the screen either way, and the pinned apps can be dragged into another order. Hold one of them over
+It stands in the middle of the screen either way, from side to side and from top to bottom, and the pinned apps can be dragged into another order. Hold one of them over
 the middle of another for a moment and let go, and the two are a folder there: a tile that opens inside Start, with a name you can
 give it. Drag an app up out of the open folder, or right-click it, to take it out again.
 

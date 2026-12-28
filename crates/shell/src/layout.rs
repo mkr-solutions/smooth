@@ -157,6 +157,18 @@ pub fn opens_from(st: &State, ctx: Ctx, w: &What, from: Rect) -> Rect {
     }
 }
 
+/// Start that takes the screen is in the middle of it from top to bottom as well, as far as the bar and a pill at the
+/// top leave room: with a few apps it would otherwise sit on the bar and leave the screen above it empty. `r`: where
+/// it would be as a panel beside the bar.
+pub fn settled(st: &State, ctx: Ctx, w: &What, r: Rect) -> Rect {
+    if *w != What::Start || !st.cfg.search.launchpad {
+        return r;
+    }
+    let (lo, hi) = if edge_at(st, ctx, r.cy()) == Edge::Top { (r.y, ctx.h - MARGIN - r.h) } else { (if st.docked() { bar::PILL_H + MARGIN } else { MARGIN }, r.y) };
+    let y = if hi > lo { ((ctx.h - r.h) / 2.0).clamp(lo, hi) } else { r.y };
+    rect(r.x, y, r.w, r.h)
+}
+
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
@@ -196,13 +208,31 @@ mod tests {
         let (ctx, mut st) = screen(1706.0, 1066.0);
         // Its button is far to the left on the bar.
         let button = rect(300.0, 1020.0, 40.0, 40.0);
-        let middle = |st: &State, w: &What, size: (f32, f32)| popover(st, ctx, opens_from(st, ctx, w, button), size).cx();
+        let place = |st: &State, w: &What, size: (f32, f32)| settled(st, ctx, w, popover(st, ctx, opens_from(st, ctx, w, button), size));
+        let middle = |st: &State, w: &What, size: (f32, f32)| place(st, w, size).cx();
         st.cfg.search.launchpad = true;
         // A few apps, a screen full of them, and the search that typing makes of it.
         for size in [(700.0, 300.0), (1560.0, 900.0), (800.0, 500.0)] {
             assert!((middle(&st, &What::Start, size) - ctx.w / 2.0).abs() < 1.0, "{size:?}");
         }
+        // From top to bottom too, with the bar at either edge. One that needs all the room stays clear of the bar.
+        for edge in [Edge::Bottom, Edge::Top] {
+            st.cfg.bar.edge = edge;
+            let button = rect(300.0, if edge == Edge::Top { 6.0 } else { 1020.0 }, 40.0, 40.0);
+            let at = |size| settled(&st, ctx, &What::Start, popover(&st, ctx, opens_from(&st, ctx, &What::Start, button), size));
+            for size in [(700.0, 300.0), (800.0, 500.0)] {
+                assert!((at(size).cy() - ctx.h / 2.0).abs() < 1.0, "{edge:?} {size:?}");
+            }
+            let full = at((1560.0, 1000.0));
+            assert_eq!(full, popover(&st, ctx, opens_from(&st, ctx, &What::Start, button), (1560.0, 1000.0)), "{edge:?}");
+        }
+        st.cfg.bar.edge = Edge::Bottom;
+        // Under a pill at the top it does not go, however it is centred.
+        st.cfg.bar.pill_on_top = true;
+        assert!(place(&st, &What::Start, (700.0, 960.0)).y >= bar::PILL_H);
+        st.cfg.bar.pill_on_top = false;
         // Everything else is beside what it belongs to, and so is a small Start.
+        assert!(place(&st, &What::Clips, (400.0, 300.0)).bottom() > 900.0);
         assert!(middle(&st, &What::Clips, (400.0, 300.0)) < 600.0);
         st.cfg.search.launchpad = false;
         assert!(middle(&st, &What::Start, (640.0, 500.0)) < 700.0);
