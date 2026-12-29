@@ -19,6 +19,7 @@ pub mod layout;
 pub mod looks;
 pub mod lyrics;
 pub mod palette;
+pub mod pods;
 pub mod quickadd;
 pub mod release;
 pub mod removal;

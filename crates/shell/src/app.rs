@@ -69,6 +69,8 @@ pub enum Tick {
     Haul,
     /// Icons of what is being started hop again.
     Hop,
+    /// The rings of the earphones fill up.
+    Fill,
     Switcher,
     /// An activity is over, or counts a second down.
     Activity,
@@ -139,6 +141,7 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub pods: Sender<bool>,
     /// While something needs them.
     pub notes: Option<Sender<notify::Cmd>>,
     pub light: Sender<power::Cmd>,
@@ -185,6 +188,10 @@ pub struct App {
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
+    /// The radio listens for earphones.
+    hearing: bool,
+    /// The music stands still because one of them was taken out.
+    stopped_by_ear: bool,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// The wallpaper of each screen, to lay over it behind Start.
     covers: HashMap<isize, Rc<Bitmap>>,
@@ -348,6 +355,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
+            pods: os::pods::start(link.post(Msg::Pods)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
@@ -370,6 +378,8 @@ impl App {
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
+            hearing: false,
+            stopped_by_ear: false,
             walls: HashMap::new(),
             covers: HashMap::new(),
             used_up: HashMap::new(),
@@ -751,6 +761,7 @@ impl App {
             }
             Tick::Corner => self.corner(),
             Tick::Hop => self.hop(),
+            Tick::Fill => self.fill(),
             Tick::Switcher => self.open_switcher(),
             Tick::Activity => self.activities_changed(),
             Tick::Apps => {
@@ -1129,6 +1140,33 @@ impl App {
                     self.dirty |= topic::NET;
                     if let Some(name) = came {
                         self.hint(crate::ui::g::BLUETOOTH, &name, tr("Connected"), false);
+                    }
+                    self.listen_for_pods();
+                }
+            }
+            Msg::Pods(p) => {
+                // Said once when they come, and once when one of them is nearly empty.
+                let name = st.pods_named().map(str::to_string);
+                let before = st.pods;
+                let (first, low) = (before.is_none(), p.is_some_and(|p| p.ran_low(before.as_ref())));
+                st.pods = p.filter(|_| name.is_some());
+                self.dirty |= topic::NET;
+                let Some(p) = self.st.pods else {
+                    (self.st.pods_at, self.stopped_by_ear) = (None, false);
+                    return;
+                };
+                if let Some(ear) = before.and_then(|b| smooth_core::pods::ear(&b, &p)) {
+                    self.ear(ear);
+                }
+                if low {
+                    self.hint(crate::ui::g::HEADPHONES, &name.unwrap_or_default(), tr("Battery low"), true);
+                } else if first {
+                    // The rings fill up, in the pill and in Home.
+                    self.st.pods_at = Some(Instant::now());
+                    self.later(Tick::Fill, 16);
+                    self.hint(crate::ui::g::HEADPHONES, &name.unwrap_or_default(), &p.told(), false);
+                    if let Some(h) = &mut self.st.hint {
+                        (h.pods, h.until) = (true, Instant::now() + Duration::from_millis(4200));
                     }
                 }
             }
@@ -2219,6 +2257,45 @@ impl App {
             self.dirty |= topic::VIEW;
         }
     }
+    /// One of the earphones left an ear or came back to it. Only music that we stopped is started again: somebody who
+    /// stopped it by hand, or started it again meanwhile, has said what they want.
+    fn ear(&mut self, ear: smooth_core::pods::Ear) {
+        use smooth_core::pods::Ear;
+        if !self.st.cfg.feeds.pods_pause {
+            return;
+        }
+        let Some(playing) = self.st.track.as_ref().map(|t| t.playing) else { return };
+        let toggle = match ear {
+            Ear::Out => playing,
+            Ear::Back => self.stopped_by_ear && !playing,
+        };
+        self.stopped_by_ear = ear == Ear::Out && playing;
+        if toggle {
+            if let Some(t) = &mut self.st.track {
+                (t.position, t.at, t.playing) = (t.now(), Instant::now(), !t.playing);
+                self.dirty |= topic::MEDIA;
+            }
+            let _ = self.to.media.send(media::Cmd::Toggle);
+        }
+    }
+    /// The rings of the earphones are filling up: draw them again until they are full.
+    fn fill(&mut self) {
+        let Some(at) = self.st.pods_at else { return };
+        self.dirty |= topic::PILL | topic::NET;
+        if at.elapsed().as_millis() as u64 >= crate::state::PODS_FILL {
+            self.st.pods_at = None;
+        } else {
+            self.after(Tick::Fill, 16);
+        }
+    }
+    /// Listen to the earphones while some are connected and it is wanted, and not a moment longer.
+    pub fn listen_for_pods(&mut self) {
+        let on = self.st.pods_named().is_some();
+        if on != self.hearing {
+            self.hearing = on;
+            let _ = self.to.pods.send(on);
+        }
+    }
     /// They were closed, not put away.
     pub fn forget_settings(&mut self) {
         self.keep_settings(None);
@@ -2377,7 +2454,7 @@ impl App {
         if !self.st.cfg.alerts.hints || self.game {
             return;
         }
-        self.st.hint = Some(Hint { glyph, text: text.into(), more: more.into(), warn, until: Instant::now() + Duration::from_millis(2600) });
+        self.st.hint = Some(Hint { glyph, text: text.into(), more: more.into(), warn, until: Instant::now() + Duration::from_millis(2600), pods: false });
         crate::uia::announce(self, &format!("{text} {more}"));
         self.dirty |= topic::PILL;
     }
@@ -2706,6 +2783,9 @@ impl App {
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
             }
+        }
+        if was.feeds.pods != now.feeds.pods {
+            self.listen_for_pods();
         }
         if was.feeds.forget_hours != now.feeds.forget_hours {
             self.forget_old_clips();

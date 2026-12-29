@@ -155,6 +155,20 @@ lie on top without the keyboard. So whoever starts something says so (`App::expe
 not come forward, is brought to the front by us. If the keyboard has moved on in the meantime, nothing happens. If no window comes, the keyboard
 goes back to where it was before Start.
 
+## What AirPods say
+
+AirPods, and the Beats with the same chip, broadcast how full they are a few times a second, for the phone that shows a picture of
+them. `core::pods::read` reads that: the two and the case in tenths, which of them charges, which is in an ear; the one that speaks
+names itself first, so the sides change places with a bit. There is no name in it, so `believe` takes the strongest one, from close
+by only, and keeps to it until it has been silent for a while, or the pair at the next table would speak for ours.
+`platform::pods` listens with a filter for just this message, passively, and only while a paired device that is called like them is
+connected (`State::pods_named`, `App::listen_for_pods`): a radio that listens costs power. Nothing is sent and no driver is needed;
+noise control would need one, which is why it is not here. The pill says it once when they come and once when one is nearly empty.
+When they come it is drawn, not written: a ring each, which fill up for a little under a second (`pods::filled`, `Tick::Fill`
+every frame for that long and not after), and Home has a card of them while they are there. Fewer ears than before stop the music
+and more let it go on (`pods::ear`, `App::ear`), but only music that was stopped that way: whoever stopped it by hand has said
+what they want.
+
 ## What was copied
 
 `core/stash.rs` keeps the list, `shell/clips.rs` does everything with it. Pictures are saved the way they were copied, each in a folder

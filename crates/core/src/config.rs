@@ -985,6 +985,10 @@ pub struct Feeds {
     pub clipboard: bool,
     /// After so many hours what was copied is forgotten. 0: only when there is no room left for it.
     pub forget_hours: u32,
+    /// Listen to how full AirPods say they are, while some are connected.
+    pub pods: bool,
+    /// Stop the music when one of them is taken out of the ear, and go on when it is back.
+    pub pods_pause: bool,
 }
 impl Feeds {
     /// The moment before which what was copied is too old to be kept, in seconds like `now`. None: nothing is.
@@ -1124,7 +1128,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, forget_hours: 0 }
+        Self { github: String::new(), calendars: vec![], clipboard: true, forget_hours: 0, pods: true, pods_pause: true }
     }
 }
 

@@ -104,6 +104,8 @@ pub enum Leaf {
     Keep(Tab),
 }
 
+/// How long the rings of the earphones take to fill up, in milliseconds.
+pub const PODS_FILL: u64 = 900;
 /// How long the settings know where they were left, in milliseconds. After that they begin at the beginning again.
 pub const SETTINGS_KEPT: u64 = 10 * 60 * 1000;
 /// The page the settings open on. Asked for with no page in mind, which is their first one, they open where they were
@@ -441,6 +443,8 @@ pub struct Hint {
     pub more: String,
     pub warn: bool,
     pub until: Instant,
+    /// It is about the earphones: how full they are is drawn, not written.
+    pub pods: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
@@ -550,6 +554,10 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    /// How full the AirPods that are connected say they are.
+    pub pods: Option<smooth_core::pods::Pods>,
+    /// Since when they are heard: what shows them fills up from then.
+    pub pods_at: Option<Instant>,
     pub battery: Option<os::power::Battery>,
     /// How many things are in the Recycle Bin, once that is known.
     pub bin: Option<u64>,
@@ -686,6 +694,8 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            pods: None,
+            pods_at: None,
             battery: None,
             bin: None,
             screens: vec![],
@@ -962,6 +972,14 @@ impl State {
     pub fn apps_in(&self, folder: u32, monitor: isize) -> Vec<Task> {
         let Some(f) = self.cfg.bar.app_folder(folder) else { return vec![] };
         self.tasks_on(monitor).into_iter().filter(|t| f.apps.contains(&t.id)).collect()
+    }
+    /// How far the rings of the earphones have filled up: all the way a moment after they came.
+    pub fn pods_filled(&self) -> f32 {
+        self.pods_at.map_or(1.0, |at| smooth_core::pods::filled(at.elapsed().as_millis() as u64, PODS_FILL))
+    }
+    /// The earphones that speak for themselves, if some are connected and that is wanted: their name.
+    pub fn pods_named(&self) -> Option<&str> {
+        self.net.devices.iter().find(|d| d.connected && smooth_core::pods::named(&d.name)).filter(|_| self.cfg.feeds.pods).map(|d| d.name.as_str())
     }
     /// What a folder is called, or else what is in it.
     pub fn folder_name(&self, id: u32) -> String {

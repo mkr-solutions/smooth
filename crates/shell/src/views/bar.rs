@@ -1124,7 +1124,30 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(9.0);
             let w = f.sh.measure(&h.text, size, 600, None).0.min(220.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&h.text, r, size, 600, c.text));
-            if !h.more.is_empty() {
+            if let Some(p) = st.pods.filter(|_| h.pods) {
+                // The earphones: a ring for the left one, the right one and the case, which fill up as they come.
+                let grow = st.pods_filled();
+                for (i, v) in [p.left, p.right, p.case].into_iter().enumerate() {
+                    let Some(v) = v else { continue };
+                    let col = if p.charging[i] {
+                        c.good
+                    } else if v <= 10 {
+                        c.warn
+                    } else {
+                        c.accent
+                    };
+                    f.gap(if i == 2 { 13.0 } else { 10.0 });
+                    f.add(16.0, |ui, r| {
+                        ui.p.ring(r.cx(), r.cy(), 6.5, 2.4, f32::from(v) / 100.0 * grow, col, c.track);
+                        if i == 2 {
+                            ui.p.fill(rect(r.cx() - 2.5, r.cy() - 2.5, 5.0, 5.0), 1.6, c.dim);
+                        }
+                    });
+                    f.gap(5.0);
+                    let shown = smooth_core::i18n::percent((f32::from(v) * grow).round() as u8);
+                    f.sized(&shown, &smooth_core::i18n::percent(100), size - 1.5, 600, c.dim);
+                }
+            } else if !h.more.is_empty() {
                 f.gap(7.0);
                 f.text(&h.more, size, 400, c.dim);
             }

@@ -136,6 +136,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             return Some(vec![]);
         }
         "home" => What::Home,
+        "home-pods" => {
+            st.pods = Some(PODS);
+            What::Home
+        }
         "home-lyrics" => {
             // A line of a song nobody has written, as the one that is being sung.
             st.cfg.home.lyrics = true;
@@ -279,8 +283,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Home
         }
-        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "docked-activity" | "docked-join" | "topbar" | "topbar-music" | "topbar-quick" | "topbar-all"
-        | "topbar-black" | "topbar-black-music" | "topbar-black-timer" | "topbar-all-music" | "topbar-scripts" | "topbar-activity" | "docked-seconds" | "topbar-all-seconds" | "docked-no-music" => {
+        "docked" | "docked-music" | "docked-toast" | "docked-timer" | "docked-next" | "docked-hint" | "docked-pods" | "docked-activity" | "docked-join" | "topbar" | "topbar-music"
+        | "topbar-quick" | "topbar-all" | "topbar-black" | "topbar-black-music" | "topbar-black-timer" | "topbar-all-music" | "topbar-scripts" | "topbar-activity" | "docked-seconds"
+        | "topbar-all-seconds" | "docked-no-music" => {
             st.cfg.bar.pill_on_top = true;
             st.cfg.general.seconds = name.ends_with("-seconds");
             st.cfg.home.pill_music = name != "docked-no-music";
@@ -305,7 +310,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             st.code = None;
             match name {
-                "docked-hint" => st.hint = Some(Hint { glyph: g::BLUETOOTH, text: "Buds Pro".into(), more: tr("Connected").into(), warn: false, until: Instant::now() + Duration::from_secs(60) }),
+                "docked-pods" => {
+                    st.pods = Some(PODS);
+                    st.hint = Some(Hint { glyph: g::HEADPHONES, text: "AirPods Pro".into(), more: String::new(), warn: false, until: Instant::now() + Duration::from_secs(60), pods: true });
+                }
+                "docked-hint" => {
+                    st.hint = Some(Hint { glyph: g::BLUETOOTH, text: "Buds Pro".into(), more: tr("Connected").into(), warn: false, until: Instant::now() + Duration::from_secs(60), pods: false })
+                }
                 "docked-timer" | "topbar-black-timer" => {
                     st.track = None;
                     st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1114), paused: None, focus: true });
@@ -487,7 +498,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.net.scanning = name == "wifi-refreshing";
             What::Quick(Quick::Wifi)
         }
-        "bluetooth" => What::Quick(Quick::Bluetooth),
+        "bluetooth" => {
+            st.pods = Some(PODS);
+            What::Quick(Quick::Bluetooth)
+        }
         "mixer" | "mixer-empty" => {
             st.mixer = true;
             if name == "mixer-empty" {
@@ -903,6 +917,9 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 }
 
 /// A made-up day, so that every view has something to show.
+/// A pair of earphones as they say they are: the case charging, both in an ear.
+const PODS: smooth_core::pods::Pods = smooth_core::pods::Pods { left: Some(80), right: Some(90), case: Some(60), charging: [false, false, true], worn: [true, true] };
+
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
@@ -1022,7 +1039,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        devices: vec![bt("AirPods Pro", true, None), bt("Headphones", false, None), bt("Keyboard", true, Some(80))],
     };
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });

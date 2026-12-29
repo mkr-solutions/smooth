@@ -16,6 +16,8 @@ const LEAF_W: f32 = 372.0;
 const HEAD: f32 = 32.0;
 const SIDE: f32 = 14.0;
 const LEAVES: f32 = 24.0;
+/// The card of the earphones.
+const PODS: f32 = 76.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -49,10 +51,18 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
+/// How high the card of the earphones is, with the room above it: nothing while there are none.
+fn pods_height(st: &State, gap: f32) -> f32 {
+    if st.pods.is_some() {
+        PODS + gap
+    } else {
+        0.0
+    }
+}
 fn leaf_height(st: &State, l: Leaf) -> f32 {
     match l {
-        Leaf::Now if st.visible_track().is_some() => 116.0,
-        Leaf::Now => 46.0,
+        Leaf::Now if st.visible_track().is_some() => 116.0 + pods_height(st, 8.0),
+        Leaf::Now => 46.0 + pods_height(st, 0.0),
         Leaf::Day => 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 36.0,
         Leaf::Timer => 52.0,
         Leaf::Keep(_) => LIST,
@@ -80,6 +90,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if st.visible_track().is_some() {
         y += 116.0 + 10.0;
     }
+    y += pods_height(st, 10.0);
     if h.timer {
         y += 52.0 + 10.0;
     }
@@ -129,6 +140,10 @@ fn leaves(ui: &mut Ui) {
             }
             ui.spot(q, name, LEAVES / 2.0, Act::Leaf(l)).role = Role::Radio(l == on);
         }
+    }
+    if on == Leaf::Now && st.pods.is_some() {
+        pods(ui, a.cut_bottom(PODS));
+        a.cut_bottom(if st.visible_track().is_some() { 8.0 } else { 0.0 });
     }
     match on {
         Leaf::Now if st.visible_track().is_some() => media(ui, a),
@@ -199,6 +214,10 @@ pub fn draw(ui: &mut Ui) {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
     }
+    if st.pods.is_some() {
+        pods(ui, a.cut_top(PODS));
+        a.cut_top(10.0);
+    }
     if h.timer {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
@@ -226,6 +245,39 @@ pub fn draw(ui: &mut Ui) {
     if h.calendar {
         calendar(ui, a);
     }
+}
+
+/// The earphones that are connected: what they are called, and a ring each for the left one, the right one and the
+/// case. The rings fill up when they come; one that charges is green, one that is nearly empty warns.
+fn pods(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(p) = st.pods else { return };
+    ui.p.fill(r, 18.0, c.card);
+    let mut a = r.inset(14.0, 0.0);
+    let grow = st.pods_filled();
+    for (i, (v, name)) in [(p.left, tr("Left")), (p.right, tr("Right")), (p.case, tr("Case"))].into_iter().enumerate().rev() {
+        let Some(v) = v else { continue };
+        let q = a.cut_right(56.0);
+        let col = if p.charging[i] {
+            c.good
+        } else if v <= 10 {
+            c.warn
+        } else {
+            c.accent
+        };
+        let (x, y) = (q.cx(), q.y + 28.0);
+        ui.p.ring(x, y, 15.0, 3.2, f32::from(v) / 100.0 * grow, col, c.track);
+        ui.center(&((f32::from(v) * grow).round() as u8).to_string(), rect(x - 15.0, y - 9.0, 30.0, 18.0), 11.0, 600, c.text);
+        if p.charging[i] {
+            ui.p.icon(g::BOLT, rect(x + 8.0, y - 20.0, 12.0, 12.0), 9.0, c.good);
+        }
+        ui.center(name, rect(q.x, y + 18.0, q.w, 16.0), 10.5, 400, c.dim);
+    }
+    ui.p.icon(g::HEADPHONES, a.cut_left(24.0), 18.0, c.accent);
+    a.cut_left(10.0);
+    let worn = p.worn.iter().any(|w| *w);
+    ui.text(st.pods_named().unwrap_or_default(), rect(a.x, r.cy() - 19.0, a.w, 20.0), 13.5, 600, c.text);
+    ui.text(if worn { tr("In your ear") } else { tr("Connected") }, rect(a.x, r.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
 }
 
 fn player_target(st: &State, source: &str) -> Option<Act> {

@@ -30,6 +30,8 @@ pub enum Msg {
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
     Net(os::net::Net),
+    /// What the earphones say about themselves, or that nobody listens any more.
+    Pods(Option<smooth_core::pods::Pods>),
     Screens(Vec<os::power::Screen>),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),

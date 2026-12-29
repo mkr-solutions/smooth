@@ -162,10 +162,14 @@ Windhawk.
 | Words of the song | The line that is being sung stands under the title while it lasts. Off until switched on, because it asks lrclib.net. | *Home panel → Words of the song* |
 | Quick buttons | Which buttons there are and in which order, by dragging. | *Quick settings → Buttons* |
 | Buttons of your own | A button that opens a program, a file, a folder or an address. | *Quick settings → A button of your own* |
+| Battery of AirPods | How full the left one, the right one and the case are: as rings that fill up in the pill when they connect, as a card in Home for as long as they are connected, in the list of Bluetooth devices, and a word in the pill when one is nearly empty. Beats with the same chip too. No driver and no other program. | *Privacy → Battery of AirPods* |
+| Music follows the ear | Take one out and the music stops; put it back and it goes on. Music you stopped yourself stays stopped. | *Privacy → Pause when one is taken out* |
 
 ![The line that is being sung, in the player](images/features/home-lyrics.png)
 
 ![Quick settings with buttons of one's own in the last row](images/features/quick-own.png)
+
+![The AirPods in Home: a ring each for the left one, the right one and the case](images/features/home-pods.png)
 
 ## Other programs in the island
 
@@ -242,6 +246,9 @@ Nothing new talks to the network until it is switched on. Three of our features 
 
 Scripts under *Other apps* are your own commands and run with your rights.
 
+The battery of AirPods is heard, not asked for: they broadcast it over Bluetooth to whoever is near, and Smooth listens only while
+a pair is connected. Nothing is sent, to them or anywhere else.
+
 ## Not tried on a real desktop yet
 
 Everything has tests and was drawn in all 16 languages. These were not tried on a running copy, because trying them would have
@@ -255,7 +262,8 @@ changed something on the desktop of the person using it, or needs hardware or a 
 - fetching a set of icons;
 - dropping a file on an app, *Hide the others*;
 - a corner that shows all windows, and the click on the wallpaper;
-- moving a small island into the bar at the top.
+- moving a small island into the bar at the top;
+- music that stops when an AirPod is taken out and goes on when it is back (a real pair near by was heard and read rightly, ears included; the music was not watched).
 
 ## What it costs
 

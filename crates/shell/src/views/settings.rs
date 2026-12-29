@@ -823,6 +823,10 @@ fn rows(l: &mut List, p: Page) {
                 let items: Vec<_> = times.into_iter().map(|(name, h)| (name, cfg.feeds.forget_hours == h, Act::Set(Rc::new(move |c: &mut Config| c.feeds.forget_hours = h)))).collect();
                 l.choose(tr("Forget what I copied"), tr("Pinned ones stay"), &items);
             }
+            l.toggle(tr("Battery of AirPods"), tr("Hears what they say about themselves while they are connected. Nothing is sent"), cfg.feeds.pods, |c| c.feeds.pods ^= true);
+            if cfg.feeds.pods {
+                l.toggle(tr("Pause when one is taken out"), tr("And play on when it is back in the ear"), cfg.feeds.pods_pause, |c| c.feeds.pods_pause ^= true);
+            }
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.note(tr("A set of icons, if you choose one, is fetched from GitHub, icon by icon."));
