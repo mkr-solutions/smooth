@@ -148,7 +148,7 @@ impl Ask {
 }
 
 fn number(s: &str, comma: bool) -> Option<f64> {
-    let s = if comma { s.replace(',', ".") } else { calc::ungroup(s).replace(',', ".") };
+    let s = if comma { s.replace(',', ".") } else { calc::ungroup(s, ',', '.').replace(',', ".") };
     s.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
@@ -199,7 +199,7 @@ fn show(v: f64) -> String {
         6
     };
     let p = 10f64.powi(places);
-    calc::show((v * p).round() / p)
+    calc::show((v * p).round() / p, false)
 }
 
 /// `rates`: only where the user wants money converted, and once they are here.
@@ -215,7 +215,7 @@ pub fn answer(a: &Ask, rates: Option<&Rates>) -> Option<Answer> {
                 return None;
             }
             let n = show((a.amount * f.times + f.plus - t.plus) / t.times);
-            Some(Answer { title: format!("{n} {}", t.sign), from: format!("{} {}", calc::show(a.amount), f.sign), copy: n })
+            Some(Answer { title: format!("{n} {}", t.sign), from: format!("{} {}", calc::show(a.amount, false), f.sign), copy: n })
         }
         (What::Money(f), to) => {
             let r = rates?;
@@ -226,7 +226,7 @@ pub fn answer(a: &Ask, rates: Option<&Rates>) -> Option<Answer> {
                 None => "EUR",
             };
             let n = format!("{:.2}", a.amount / r.rate(f)? * r.rate(t)?);
-            Some(Answer { title: format!("{n} {t}"), from: format!("{} {f} · {}", calc::show(a.amount), r.day), copy: n })
+            Some(Answer { title: format!("{n} {t}"), from: format!("{} {f} · {}", calc::show(a.amount, false), r.day), copy: n })
         }
     }
 }

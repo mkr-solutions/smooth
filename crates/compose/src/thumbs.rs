@@ -126,7 +126,6 @@ struct Pic {
     /// The place it was given, and the part of it that it fills.
     at: Rect,
     fills: Rect,
-    k: f32,
     id: isize,
     /// Only with rounded corners.
     page: Option<IDCompositionVisual2>,
@@ -422,7 +421,7 @@ impl Thumbs {
             }
             let (w, h) = (size.cx as f32, size.cy as f32);
             let k = (at.w / w).min(at.h / h).min(1.0);
-            let q = at.center((w * k).round(), (h * k).round());
+            let q = at.center((w * k).round().max(1.0), (h * k).round().max(1.0));
             let q = rect(q.x.round(), q.y.round(), q.w, q.h);
             // A small one is not all corner.
             let radius = radius.min(q.h / 7.0);
@@ -431,9 +430,10 @@ impl Thumbs {
                 let lies = self.badges.iter().find(|b| b.lies(src, at)).cloned();
                 if let (Some(f), Some(t)) = (shared(), self.tree()) {
                     const ENABLE_3D: u32 = 0x400_0000;
+                    // Windows makes it small. Shrunk by the compositor, text loses whole rows of pixels.
                     let p = DWM_THUMBNAIL_PROPERTIES {
                         dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
-                        rcDestination: whole,
+                        rcDestination: RECT { left: 0, top: 0, right: q.w as i32, bottom: q.h as i32 },
                         rcSource: whole,
                         opacity: 255,
                         fVisible: true.into(),
@@ -442,16 +442,16 @@ impl Thumbs {
                     let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
                     if f(win, source, 2, &p, t.dev.as_raw(), &mut v, &mut id).is_ok() && !v.is_null() {
                         let v = IUnknown::from_raw(v);
-                        if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
+                        if let Ok(page) = place(t, &v, q, radius) {
                             let _ = DwmUnregisterThumbnail(plain);
                             let badge = lies.and_then(|b| Some((badge(t, &page, &b, (at.x - b.on.x, at.y - b.on.y)).ok()?, (b.at.x - b.on.x, b.at.y - b.on.y))));
-                            return Some(Pic { source: src, at, fills: q, k, id, page: Some(page), badge });
+                            return Some(Pic { source: src, at, fills: q, id, page: Some(page), badge });
                         }
                         let _ = DwmUnregisterThumbnail(id);
                     }
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None, badge: None };
+            let p = Pic { source: src, at, fills: q, id: plain, page: None, badge: None };
             p.put();
             Some(p)
         }
@@ -460,7 +460,9 @@ impl Thumbs {
 
 impl Pic {
     fn moved(mut self, at: Rect) -> Pic {
-        self.fills = self.fills.offset(at.x - self.at.x, at.y - self.at.y);
+        let q = at.center(self.fills.w, self.fills.h);
+        // Between two pixels it would be blurred.
+        self.fills = rect(q.x.round(), q.y.round(), q.w, q.h);
         self.at = at;
         self.put();
         self
@@ -473,7 +475,7 @@ impl Pic {
                 let _ = v.SetOffsetY2((self.at.y + dy).round());
             }
             let _ = match &self.page {
-                Some(v) => v.SetTransform2(&Matrix3x2 { M11: self.k, M12: 0.0, M21: 0.0, M22: self.k, M31: q.x, M32: q.y }),
+                Some(v) => v.SetTransform2(&Matrix3x2::translation(q.x, q.y)),
                 None => {
                     let to = RECT { left: q.x as i32, top: q.y as i32, right: q.right() as i32, bottom: q.bottom() as i32 };
                     let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION, rcDestination: to, fVisible: true.into(), ..Default::default() };
@@ -521,25 +523,24 @@ fn badge(t: &Tree, on: &IDCompositionVisual2, b: &Badge, moved: (f32, f32)) -> R
     }
 }
 
-fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32) -> Result<IDCompositionVisual2> {
+fn place(t: &Tree, v: &IUnknown, at: Rect, radius: f32) -> Result<IDCompositionVisual2> {
     unsafe {
         let v: IDCompositionVisual2 = v.cast()?;
         let clip = t.dev.CreateRectangleClip()?;
         clip.SetLeft2(0.0)?;
         clip.SetTop2(0.0)?;
-        clip.SetRight2(size.0)?;
-        clip.SetBottom2(size.1)?;
-        let q = radius / k;
-        clip.SetTopLeftRadiusX2(q)?;
-        clip.SetTopLeftRadiusY2(q)?;
-        clip.SetTopRightRadiusX2(q)?;
-        clip.SetTopRightRadiusY2(q)?;
-        clip.SetBottomLeftRadiusX2(q)?;
-        clip.SetBottomLeftRadiusY2(q)?;
-        clip.SetBottomRightRadiusX2(q)?;
-        clip.SetBottomRightRadiusY2(q)?;
+        clip.SetRight2(at.w)?;
+        clip.SetBottom2(at.h)?;
+        clip.SetTopLeftRadiusX2(radius)?;
+        clip.SetTopLeftRadiusY2(radius)?;
+        clip.SetTopRightRadiusX2(radius)?;
+        clip.SetTopRightRadiusY2(radius)?;
+        clip.SetBottomLeftRadiusX2(radius)?;
+        clip.SetBottomLeftRadiusY2(radius)?;
+        clip.SetBottomRightRadiusX2(radius)?;
+        clip.SetBottomRightRadiusY2(radius)?;
         let page = t.dev.CreateVisual()?;
-        page.SetTransform2(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.x, M32: at.y })?;
+        page.SetTransform2(&Matrix3x2::translation(at.x, at.y))?;
         page.SetClip(&clip)?;
         page.AddVisual(&v, false, None)?;
         t.host.AddVisual(&page, false, None)?;

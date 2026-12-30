@@ -42,7 +42,7 @@ pub fn draw(ui: &mut Ui) {
     let enter = if chosen.is_some_and(|h| matches!(h.act, Act::Sub(_))) { tr("Choose") } else { tr("Open") };
     let more = chosen.is_some_and(|h| crate::search::has_more(st, h)).then(|| ("Ctrl + K", tr("More")));
     let esc = if st.pages.is_empty() { tr("Close") } else { tr("Back") };
-    let keys = match st.peek {
+    let keys = match st.peek_file {
         Some(_) => [Some(("Enter", tr("Open"))), Some(("Space", tr("Close"))), None],
         None => [Some(("Enter", enter)), more, Some(("Esc", esc))],
     };
@@ -56,7 +56,7 @@ pub fn draw(ui: &mut Ui) {
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
 
-    if let Some(p) = &st.peek {
+    if let Some(p) = &st.peek_file {
         return peek(ui, a, p);
     }
     if st.results.is_empty() {
@@ -101,7 +101,7 @@ pub fn draw(ui: &mut Ui) {
 pub fn peek(ui: &mut Ui, mut a: smooth_core::Rect, path: &str) {
     let c = ui.c;
     ui.card(a);
-    ui.spot(a, tr("Preview"), 16.0, Act::Peek(String::new()));
+    ui.spot(a, tr("Preview"), 16.0, Act::PeekFile(String::new()));
     a = a.inset(14.0, 12.0);
     let mut words = a.cut_bottom(42.0);
     a.cut_bottom(8.0);
